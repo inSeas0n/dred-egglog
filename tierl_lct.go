@@ -14,6 +14,7 @@ type lctNode struct {
 	raw     RawID
 	eid     EdgeID
 	rank    uint32
+	epoch   uint64
 	maxRank uint32
 	maxEdge EdgeID
 }
@@ -27,12 +28,13 @@ func newLCTVertex(v RawID) *lctNode {
 	}
 }
 
-func newLCTEdge(eid EdgeID, rank uint32) *lctNode {
+func newLCTEdge(eid EdgeID, rank uint32, epoch uint64) *lctNode {
 	return &lctNode{
 		isEdge:  true,
 		raw:     InvalidRaw,
 		eid:     eid,
 		rank:    rank,
+		epoch:   epoch,
 		maxRank: rank,
 		maxEdge: eid,
 	}

@@ -10,17 +10,32 @@ type adjEntry struct {
 }
 
 type edgeRec struct {
-	u, v      RawID
-	rank      uint32
-	kind      edgeKind
-	alive     bool
-	inTree    bool
-	suspended bool
-	derivID   DerivID
+	u, v       RawID
+	rank       uint32
+	kind       edgeKind
+	alive      bool
+	inTree     bool
+	suspended  bool
+	derivID    DerivID
+	epoch      uint64
+	ruleName   string
+	axiomID    string
+	op         OpID
+	childCount uint8
+	children   [MaxTermArity]UnionPair
 
 	lctEdge *lctNode
 	heUV    *ettNode
 	heVU    *ettNode
+}
+
+type edgeProvInit struct {
+	epoch      uint64
+	ruleName   string
+	axiomID    string
+	op         OpID
+	childCount uint8
+	children   [MaxTermArity]UnionPair
 }
 
 type vData struct {
@@ -108,12 +123,13 @@ func (f *connForest) allocLCTVertex(v RawID) *lctNode {
 	return n
 }
 
-func (f *connForest) allocLCTEdge(eid EdgeID, rank uint32) *lctNode {
+func (f *connForest) allocLCTEdge(eid EdgeID, rank uint32, epoch uint64) *lctNode {
 	n := f.allocLCTNode()
 	n.isEdge = true
 	n.raw = InvalidRaw
 	n.eid = eid
 	n.rank = rank
+	n.epoch = epoch
 	n.maxRank = rank
 	n.maxEdge = eid
 	return n
@@ -606,17 +622,66 @@ func (f *connForest) syncNonTreeFlag(v RawID) {
 	}
 }
 
-func (f *connForest) allocEdge(u, v RawID, rank uint32, kind edgeKind, derivID DerivID) EdgeID {
+func (f *connForest) allocEdge(u, v RawID, rank uint32, kind edgeKind, derivID DerivID, prov edgeProvInit) EdgeID {
 	eid := EdgeID(len(f.edges))
 	f.edges = append(f.edges, edgeRec{
-		u:       u,
-		v:       v,
-		rank:    rank,
-		kind:    kind,
-		alive:   true,
-		derivID: derivID,
+		u:          u,
+		v:          v,
+		rank:       rank,
+		kind:       kind,
+		alive:      true,
+		derivID:    derivID,
+		epoch:      prov.epoch,
+		ruleName:   prov.ruleName,
+		axiomID:    prov.axiomID,
+		op:         prov.op,
+		childCount: prov.childCount,
+		children:   prov.children,
 	})
 	return eid
+}
+
+func (f *connForest) isEdgeAlive(eid EdgeID) bool {
+	if int(eid) >= len(f.edges) {
+		return false
+	}
+	er := &f.edges[eid]
+	return er.alive && !er.suspended
+}
+
+func (f *connForest) edgeProvenance(eid EdgeID) (EdgeProvenance, bool) {
+	if int(eid) >= len(f.edges) {
+		return EdgeProvenance{}, false
+	}
+	er := &f.edges[eid]
+	if !er.alive || er.suspended {
+		return EdgeProvenance{}, false
+	}
+	kindStr := "base"
+	switch er.kind {
+	case edgeCong:
+		kindStr = "congruence"
+	case edgeRule:
+		kindStr = "rule"
+	}
+	var ch []UnionPair
+	if er.childCount > 0 {
+		ch = make([]UnionPair, er.childCount)
+		copy(ch, er.children[:er.childCount])
+	}
+	return EdgeProvenance{
+		EdgeID:             eid,
+		Kind:               kindStr,
+		RuleName:           er.ruleName,
+		Epoch:              er.epoch,
+		Rank:               er.rank,
+		AxiomID:            er.axiomID,
+		EndpointA:          er.u,
+		EndpointB:          er.v,
+		Op:                 er.op,
+		Arity:              er.childCount,
+		CongruenceChildren: ch,
+	}, true
 }
 
 func appendAdj(list []adjEntry, e adjEntry) []adjEntry {
@@ -810,7 +875,7 @@ func (f *connForest) buildTierLStructures(sc *tierSComp, targetHeader *Component
 		for _, ae := range f.verts[v].treeAdj {
 			if v < ae.to {
 				er := &f.edges[ae.eid]
-				eLCT := f.allocLCTEdge(ae.eid, er.rank)
+				eLCT := f.allocLCTEdge(ae.eid, er.rank, er.epoch)
 				er.lctEdge = eLCT
 				lctLinkEdge(f.verts[er.u].lct, f.verts[er.v].lct, eLCT)
 
@@ -991,7 +1056,7 @@ func (f *connForest) addEdge(eid EdgeID) addEdgeResult {
 		}
 		// Link bridging edge eid in treeAdj, LCT, and ETT!
 		f.attachTreeEdge(eid)
-		eLCT := f.allocLCTEdge(eid, er.rank)
+		eLCT := f.allocLCTEdge(eid, er.rank, er.epoch)
 		er.lctEdge = eLCT
 		lctLinkEdge(f.verts[u].lct, f.verts[v].lct, eLCT)
 
@@ -1040,7 +1105,7 @@ func (f *connForest) evictTreeEdgeForLower(evictE, newE EdgeID) {
 		oldRec.heVU = nil
 
 		f.attachTreeEdge(newE)
-		eLCT := f.allocLCTEdge(newE, newRec.rank)
+		eLCT := f.allocLCTEdge(newE, newRec.rank, newRec.epoch)
 		newRec.lctEdge = eLCT
 		lctLinkEdge(f.verts[newRec.u].lct, f.verts[newRec.v].lct, eLCT)
 
@@ -1277,7 +1342,7 @@ func (f *connForest) cutTreeEdgeTierL(eid EdgeID, u, v RawID, oldC ClassID, preL
 		f.syncNonTreeFlag(rep.v)
 
 		f.attachTreeEdge(bestRep)
-		eLCT := f.allocLCTEdge(bestRep, rep.rank)
+		eLCT := f.allocLCTEdge(bestRep, rep.rank, rep.epoch)
 		rep.lctEdge = eLCT
 		lctLinkEdge(f.verts[rep.u].lct, f.verts[rep.v].lct, eLCT)
 

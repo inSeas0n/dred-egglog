@@ -68,14 +68,111 @@ type FileSnapshot struct {
 	Attrs    []NodeAttr
 }
 
+// EdgeProvenance records the origin metadata carried by every connectivity edge
+// stored in the Rank-MSF Link-Cut Tree / Tier-S forest.
+type EdgeProvenance struct {
+	EdgeID             EdgeID
+	Kind               string // "base" | "congruence" | "rule"
+	RuleName           string // "base" | "congruence" | <Rule.Name>
+	Epoch              uint64 // monotonic engine edit epoch when this edge became active
+	Rank               uint32
+	AxiomID            string      // deterministic surviving axiom identifier
+	EndpointA          RawID       // canonical endpoint A of the stored edge
+	EndpointB          RawID       // canonical endpoint B of the stored edge
+	Op                 OpID        // operator ID for congruence edges
+	Arity              uint8       // arity for congruence edges
+	CongruenceChildren []UnionPair // child pairs (c_i(EndpointA), c_i(EndpointB)) for congruence edges
+}
+
 // ProofStep is one edge in a well-founded, acyclic equality explanation tree.
 type ProofStep struct {
-	From      RawID
-	To        RawID
+	From               RawID
+	To                 RawID
+	Rank               uint32
+	Kind               string // "base" | "congruence" | "rule"
+	Rule               string
+	EdgeID             EdgeID
+	Epoch              uint64
+	AxiomID            string
+	EndpointA          RawID
+	EndpointB          RawID
+	Op                 OpID
+	CongruenceChildren []UnionPair
+	SubProofs          [][]ProofStep
+}
+
+// ProofNodeKind identifies the inference rule of a node in a deduplicated ProofDAG.
+type ProofNodeKind uint8
+
+const (
+	ProofRefl  ProofNodeKind = iota // reflexivity: a = a
+	ProofBase                       // surviving base EDB equality axiom (optionally flipped via Eq.symm)
+	ProofCong                       // congruence closure: op(c_0..c_{k-1}) = op(d_0..d_{k-1})
+	ProofRule                       // surviving monotone rule derivation (with premise equality subproofs)
+	ProofTrans                      // transitivity chain combining ordered proof nodes
+)
+
+func (k ProofNodeKind) String() string {
+	switch k {
+	case ProofRefl:
+		return "refl"
+	case ProofBase:
+		return "base"
+	case ProofCong:
+		return "congruence"
+	case ProofRule:
+		return "rule"
+	case ProofTrans:
+		return "trans"
+	default:
+		return "unknown"
+	}
+}
+
+// ProofNode is one deduplicated, immutable inference step in a topologically ordered ProofDAG.
+// Every index in Children is strictly less than ID, guaranteeing structural acyclicity.
+type ProofNode struct {
+	ID                 int
+	Kind               ProofNodeKind
+	Left               RawID
+	Right              RawID
+	Rank               uint32 // bottleneck rank of this equality proof (0 for refl/base)
+	EdgeID             EdgeID // InvalidEdge for ProofRefl / ProofTrans
+	Epoch              uint64
+	AxiomID            string
+	RuleName           string
+	EndpointA          RawID
+	EndpointB          RawID
+	Reversed           bool // true when Left==EndpointB and Right==EndpointA (requires Eq.symm)
+	Op                 OpID
+	Arity              uint8
+	CongruenceChildren []UnionPair
+	Children           []int
+}
+
+// AxiomRef identifies a surviving base or rule hypothesis referenced by a ProofDAG.
+type AxiomRef struct {
+	AxiomID   string
+	Kind      string // "base" | "rule"
+	RuleName  string
+	Epoch     uint64
 	Rank      uint32
-	Kind      string // "base" | "congruence" | "rule"
-	Rule      string
-	SubProofs [][]ProofStep
+	EndpointA RawID
+	EndpointB RawID
+	Premises  []UnionPair // premise equalities for rule axioms (empty for base axioms)
+}
+
+// ProofDAG is a minimal, cycle-free, topologically sorted equality witness DAG
+// extracted from the surviving Rank-MSF Link-Cut Tree after arbitrary deletions.
+type ProofDAG struct {
+	TargetA    RawID
+	TargetB    RawID
+	Epoch      uint64
+	RootID     int
+	Nodes      []ProofNode
+	UsedAxioms []AxiomRef
+	UsedEdges  []EdgeID
+	Terms      map[RawID]TermKey
 }
 
 // Config controls adaptive connectivity thresholds, circuit-breaking, and Skolem bounds.

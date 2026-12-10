@@ -209,9 +209,11 @@ type Engine struct {
 	termDepth []uint32
 
 	// Multi-provenance per-file base EDB store.
+	epoch           uint64
 	files           map[FileID]*normFile
 	baseTermCount   []int // indexed by RawID
 	baseUnionCount  map[UnionPair]int
+	baseUnionEpoch  map[UnionPair]uint64
 	baseFactCount   map[FactKey]int
 	baseLatCount    map[LatticeContrib]int
 	baseLatContribs [][MaxLattices]map[uint64]int // indexed by RawID
@@ -372,6 +374,7 @@ func NewEngine(cfg Config) *Engine {
 		termIndex:      make(map[TermKey]RawID),
 		files:          make(map[FileID]*normFile),
 		baseUnionCount: make(map[UnionPair]int),
+		baseUnionEpoch: make(map[UnionPair]uint64),
 		baseFactCount:  make(map[FactKey]int),
 		baseLatCount:   make(map[LatticeContrib]int),
 		baseAttrCount:  make(map[NodeAttr]int),
@@ -728,6 +731,76 @@ func (e *Engine) Equivalent(a, b RawID) bool {
 	return ca != InvalidClass && ca == e.Find(b)
 }
 
+// Connected reports whether active terms a and b are connected in the surviving Rank-MSF.
+// It is an alias for Equivalent(a, b).
+func (e *Engine) Connected(a, b RawID) bool {
+	return e.Equivalent(a, b)
+}
+
+// Epoch returns the engine's current monotonic edit epoch.
+func (e *Engine) Epoch() uint64 {
+	return e.epoch
+}
+
+// Retract removes one or more files from the base EDB and incrementally restores exact fixpoint state.
+func (e *Engine) Retract(fids ...FileID) {
+	if len(fids) == 0 {
+		return
+	}
+	e.ApplyFileEdits(fids, nil)
+}
+
+// DeleteFile removes a single file from the base EDB and incrementally restores exact fixpoint state.
+func (e *Engine) DeleteFile(fid FileID) {
+	e.ApplyFileEdits([]FileID{fid}, nil)
+}
+
+// IsEdgeAlive reports whether connectivity edge eid is currently surviving (non-deleted, non-suspended).
+func (e *Engine) IsEdgeAlive(eid EdgeID) bool {
+	return e.forest.isEdgeAlive(eid)
+}
+
+// EdgeProvenance returns the full provenance metadata for a live connectivity edge.
+func (e *Engine) EdgeProvenance(eid EdgeID) (EdgeProvenance, bool) {
+	return e.forest.edgeProvenance(eid)
+}
+
+// SurvivingBaseAxioms returns a deterministically sorted slice of all currently surviving
+// base EDB equality axioms.
+func (e *Engine) SurvivingBaseAxioms() []AxiomRef {
+	out := make([]AxiomRef, 0, len(e.baseUnionCount))
+	for p, cnt := range e.baseUnionCount {
+		if cnt <= 0 {
+			continue
+		}
+		out = append(out, AxiomRef{
+			AxiomID:   formatBaseAxiomID(p.A, p.B),
+			Kind:      "base",
+			RuleName:  "base",
+			Epoch:     e.baseUnionEpoch[p],
+			Rank:      0,
+			EndpointA: p.A,
+			EndpointB: p.B,
+		})
+	}
+	slices.SortFunc(out, func(a, b AxiomRef) int {
+		if a.EndpointA != b.EndpointA {
+			if a.EndpointA < b.EndpointA {
+				return -1
+			}
+			return 1
+		}
+		if a.EndpointB != b.EndpointB {
+			if a.EndpointB < b.EndpointB {
+				return -1
+			}
+			return 1
+		}
+		return 0
+	})
+	return out
+}
+
 // ClassMembers returns all active RawIDs in equivalence class c.
 func (e *Engine) ClassMembers(c ClassID) []RawID {
 	return e.forest.classMembers(c)
@@ -847,7 +920,8 @@ func (e *Engine) Stats() Stats {
 	return e.stats
 }
 
-// Explain constructs an acyclic, well-founded equality proof tree between active equivalent terms a and b.
+// Explain constructs an acyclic, well-founded equality proof tree between active equivalent terms a and b
+// using strictly surviving (non-deleted, non-ghost) edges in the Rank-MSF.
 func (e *Engine) Explain(a, b RawID) ([]ProofStep, bool) {
 	if !e.IsActiveTerm(a) || !e.IsActiveTerm(b) {
 		return nil, false
@@ -880,52 +954,91 @@ func (e *Engine) explainRec(a, b RawID, maxRank uint32, visiting map[UnionPair]b
 	cur := a
 	for _, eid := range edges {
 		er := &e.forest.edges[eid]
-		if !er.alive || er.rank >= maxRank {
+		if !er.alive || er.suspended || !er.inTree || er.rank >= maxRank {
 			return nil, false
 		}
 		next := er.v
 		if er.v == cur {
 			next = er.u
+		} else if er.u != cur {
+			return nil, false
 		}
 		step := ProofStep{
-			From: cur,
-			To:   next,
-			Rank: er.rank,
+			From:      cur,
+			To:        next,
+			Rank:      er.rank,
+			EdgeID:    eid,
+			Epoch:     er.epoch,
+			AxiomID:   er.axiomID,
+			Rule:      er.ruleName,
+			EndpointA: er.u,
+			EndpointB: er.v,
 		}
 		switch er.kind {
 		case edgeBase:
+			if e.baseUnionCount[canonicalUnionPair(er.u, er.v)] <= 0 {
+				return nil, false
+			}
 			step.Kind = "base"
+			if step.Rule == "" {
+				step.Rule = "base"
+			}
+			if step.AxiomID == "" {
+				step.AxiomID = formatBaseAxiomID(er.u, er.v)
+			}
 		case edgeCong:
 			step.Kind = "congruence"
+			if step.Rule == "" {
+				step.Rule = "congruence"
+			}
 			tkU := e.terms[cur]
 			tkV := e.terms[next]
-			for i := uint8(0); i < tkU.Arity && i < tkV.Arity; i++ {
-				if tkU.Children[i] != tkV.Children[i] {
-					sub, ok := e.explainRec(tkU.Children[i], tkV.Children[i], er.rank, visiting)
-					if ok {
-						step.SubProofs = append(step.SubProofs, sub)
+			if tkU.Op != tkV.Op || tkU.Arity != tkV.Arity || tkU.Arity == 0 {
+				return nil, false
+			}
+			step.Op = tkU.Op
+			step.CongruenceChildren = make([]UnionPair, tkU.Arity)
+			step.SubProofs = make([][]ProofStep, tkU.Arity)
+			for i := uint8(0); i < tkU.Arity; i++ {
+				cFrom, cTo := tkU.Children[i], tkV.Children[i]
+				step.CongruenceChildren[i] = UnionPair{A: cFrom, B: cTo}
+				if cFrom != cTo {
+					sub, subOK := e.explainRec(cFrom, cTo, er.rank, visiting)
+					if !subOK {
+						return nil, false
 					}
+					step.SubProofs[i] = sub
 				}
 			}
 		case edgeRule:
 			step.Kind = "rule"
-			if er.derivID != InvalidDeriv && int(er.derivID) < len(e.derivs) {
-				d := &e.derivs[er.derivID]
-				if d.ruleIdx >= 0 && d.ruleIdx < len(e.rules) {
-					step.Rule = e.rules[d.ruleIdx].Name
-				}
-				for _, ep := range d.eqPairs {
-					if ep.A != ep.B {
-						sub, ok := e.explainRec(ep.A, ep.B, er.rank, visiting)
-						if ok {
-							step.SubProofs = append(step.SubProofs, sub)
-						}
+			if er.derivID == InvalidDeriv || int(er.derivID) >= len(e.derivs) {
+				return nil, false
+			}
+			d := &e.derivs[er.derivID]
+			if !d.alive {
+				return nil, false
+			}
+			if d.ruleIdx >= 0 && d.ruleIdx < len(e.rules) {
+				step.Rule = e.rules[d.ruleIdx].Name
+			}
+			for _, ep := range d.eqPairs {
+				if ep.A != ep.B {
+					sub, subOK := e.explainRec(ep.A, ep.B, er.rank, visiting)
+					if !subOK {
+						return nil, false
 					}
+					step.SubProofs = append(step.SubProofs, sub)
 				}
 			}
+		default:
+			return nil, false
 		}
 		steps = append(steps, step)
 		cur = next
+	}
+	if cur != b {
+		return nil, false
 	}
 	return steps, true
 }
@@ -1310,6 +1423,14 @@ func (e *Engine) ApplyFileEdits(removed []FileID, updated map[FileID]FileSnapsho
 	if !hasPurges && !hasAdds {
 		e.stats.NoOpApplies++
 		return
+	}
+
+	e.epoch++
+	for _, u := range purgedUnions {
+		delete(e.baseUnionEpoch, u)
+	}
+	for _, u := range addedUnions {
+		e.baseUnionEpoch[u] = e.epoch
 	}
 
 	// Pre-sort deterministic purge/add slices for reproducible tie-breaking.
@@ -2665,7 +2786,7 @@ func (e *Engine) runPhase2A(
 			continue
 		}
 		if cr, ok := e.congRank(ps.u, ps.v); ok {
-			eid := e.forest.allocEdge(ps.u, ps.v, cr, edgeCong, InvalidDeriv)
+			eid := e.allocCongEdge(ps.u, ps.v, cr)
 			e.buckets.setLinkEdge(ps.u, ps.v, eid)
 			e.pendingUnions = append(e.pendingUnions, eid)
 			e.stats.Phase2BridgeSplices++
@@ -2691,7 +2812,7 @@ func (e *Engine) runPhase2A(
 			prevTail := e.buckets.insert(t, sig)
 			if prevTail != InvalidRaw {
 				if cr, ok := e.congRank(prevTail, t); ok {
-					eid := e.forest.allocEdge(prevTail, t, cr, edgeCong, InvalidDeriv)
+					eid := e.allocCongEdge(prevTail, t, cr)
 					e.buckets.setLinkEdge(prevTail, t, eid)
 					e.pendingUnions = append(e.pendingUnions, eid)
 				}
@@ -2805,7 +2926,7 @@ func (e *Engine) runPhase2B(
 		if _, exists := e.baseUnionEdge[u]; exists {
 			continue
 		}
-		eid := e.forest.allocEdge(u.A, u.B, 0, edgeBase, InvalidDeriv)
+		eid := e.allocBaseEdge(u.A, u.B)
 		e.baseUnionEdge[u] = eid
 		e.pendingUnions = append(e.pendingUnions, eid)
 	}
@@ -2853,7 +2974,7 @@ func (e *Engine) activateTerm(t RawID, rank uint32) {
 			prevTail := e.buckets.insert(t, sig)
 			if prevTail != InvalidRaw {
 				if cr, ok := e.congRank(prevTail, t); ok {
-					eid := e.forest.allocEdge(prevTail, t, cr, edgeCong, InvalidDeriv)
+					eid := e.allocCongEdge(prevTail, t, cr)
 					e.buckets.setLinkEdge(prevTail, t, eid)
 					e.pendingUnions = append(e.pendingUnions, eid)
 				}
@@ -3206,7 +3327,7 @@ func (e *Engine) handleMergeInPhase3(res addEdgeResult) {
 			}
 			if ur.prev != InvalidRaw && ur.next != InvalidRaw {
 				if cr, ok := e.congRank(ur.prev, ur.next); ok {
-					seid := e.forest.allocEdge(ur.prev, ur.next, cr, edgeCong, InvalidDeriv)
+					seid := e.allocCongEdge(ur.prev, ur.next, cr)
 					e.buckets.setLinkEdge(ur.prev, ur.next, seid)
 					e.pendingUnions = append(e.pendingUnions, seid)
 				}
@@ -3215,7 +3336,7 @@ func (e *Engine) handleMergeInPhase3(res addEdgeResult) {
 		prevTail := e.buckets.insert(p, newSig)
 		if prevTail != InvalidRaw {
 			if cr, ok := e.congRank(prevTail, p); ok {
-				eid := e.forest.allocEdge(prevTail, p, cr, edgeCong, InvalidDeriv)
+				eid := e.allocCongEdge(prevTail, p, cr)
 				e.buckets.setLinkEdge(prevTail, p, eid)
 				e.pendingUnions = append(e.pendingUnions, eid)
 			}
@@ -4121,7 +4242,7 @@ func (e *Engine) executeRuleActions(rIdx int, ms *matchState) {
 					dTerms = append(dTerms, p.A, p.B)
 					e.updateDerivWitness(existing, derivRank, dTerms, ms.facts, ms.eqPairs, ms.attrs, ms.latGuards)
 					if br, ok := e.forest.bottleneckRank(p.A, p.B); !ok || derivRank < br {
-						eid := e.forest.allocEdge(p.A, p.B, derivRank, edgeRule, existing)
+						eid := e.allocRuleEdge(p.A, p.B, derivRank, existing, r.Name)
 						e.derivs[existing].headEdges = append(e.derivs[existing].headEdges, eid)
 						e.pendingUnions = append(e.pendingUnions, eid)
 					}
@@ -4144,7 +4265,7 @@ func (e *Engine) executeRuleActions(rIdx int, ms *matchState) {
 				latGuards: append([]latGuardWitness(nil), ms.latGuards...),
 				headKind:  ActionUnion,
 			})
-			eid := e.forest.allocEdge(p.A, p.B, derivRank, edgeRule, did)
+			eid := e.allocRuleEdge(p.A, p.B, derivRank, did, r.Name)
 			e.derivs[did].headEdges = []EdgeID{eid}
 			e.pendingUnions = append(e.pendingUnions, eid)
 
