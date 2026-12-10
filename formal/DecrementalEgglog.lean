@@ -1,0 +1,1092 @@
+/-
+  DecrementalEgglog.lean — Pure Lean 4.36.0 (`Init`-only, zero external dependencies, zero Mathlib)
+  kernel-checked formalization of the four core theorems of Proof-Carrying Decremental Egglog (DRed-CC v2):
+
+    1. Theorem T1 (`well_founded_no_ghosts`):
+       Over an arbitrary universe `α` of derivation items (equivalence edges, Datalog facts,
+       lattice points, and F1 Skolem terms), if every surviving item `x ∈ S1` after Phase 1
+       either belongs to the surviving EDB `Base` or has a finite witness list of premises
+       all in `S1` with strictly smaller `Nat` rank `rank w < rank x`, then EVERY `x ∈ S1`
+       is inductively derivable from `Base` alone (`Derivable Base Rule x`).
+       Zero ghost cycles are mathematically possible (unbounded universe, no finite-N bound).
+
+    2. Theorem T2 (`msf_survival_bottleneck_iff`, `msf_rank_bottleneck_iff`,
+       `relink_preserves_acyclic`, `msf_relink_preserves_max_msf`, `msf_relink_preserves_min_msf`):
+       Rank-MSF Bottleneck Optimality & Cycle Property over arbitrary weighted undirected graphs:
+       - Max-MSF (death-epoch / survival-time formulation): every edge `(u, v, w)` of `G` has a
+         path in `F` whose edges all have epoch `≥ w` iff `F` preserves exact survival connectivity
+         at every deletion threshold `t` (`PathAbove G t u v ↔ PathAbove F t u v`).
+       - Order-dual Min-Rank MSF (derivation-rank formulation matching `connForest`): every edge
+         `(u, v, r)` of `G` has a path in `F` whose edges all have rank `≤ r` iff `F` preserves
+         exact rank-bounded connectivity (`PathLt G k u v ↔ PathLt F k u v`).
+       - Cut Re-Linking Safety & Optimality: cutting a tree edge `e_del` and re-linking on a
+         maximum-survival-epoch (resp. minimum-rank) crossing bridge preserves BOTH acyclicity
+         (`Acyclic`) and MSF optimality (`IsMaxMSF` / `IsMinMSF`).
+
+    3. Theorem T3 (`dred_cc_sandwich`, `decremental_exactness_pointwise`):
+       Over an arbitrary partial order `(D, le)` and monotone immediate-consequence operator `T`,
+       if `S_star` is the least fixpoint of `T`, `S1 ≤ S_star` (Phase 1 via T1), and `S2` is the
+       least fixpoint above `S1` (Phase 2/3 semi-naive saturation), then `S2 = S_star`.
+
+    4. Theorem T4 (`forest_simple_walk_unique`, `eraseLoops`, `proofStep_eval_sound`,
+       `extract_surviving_forest_proof`):
+       Decremental Proof-Path Acyclicity & Equality Interpreter Soundness:
+       - Extracting the unique simple (`NoDup`) path in a surviving spanning forest after deleting
+         all edges with `epoch ≤ t` yields a cycle-free proof witness whose edges are ALL active
+         (`t < epoch`, zero retracted/ghost edges).
+       - The equality proof interpreter (`ProofStep.eval_sound`) soundly derives `eval a = eval b`
+         using ONLY surviving active (`t < epoch`) hypotheses, with full congruence (`congr1`/`congr2`),
+         symmetry, transitivity, and reflexivity.
+
+  Scope Disclosure:
+    This file kernel-checks Theorems T1, T2, T3, and T4 directly in Lean 4.36.0's core `Init`
+    logic (`#print axioms` audited at EOF; zero `sorryAx`, zero custom axioms).
+    Theorem T5 (F1 Skolem `termRank` congruence acyclicity) and explicit SAT falsification models
+    (CE-1a, CE-1b, CE-1d, CE-4c, CE-Skolem) are verified in `z3_proof_dred_cc.py`.
+    The concrete Go runtime (Tier-S/Tier-L LCT+ETT, DLL buckets, rule matcher, ProofDAG, Lean
+    proof emitter) is verified via differential & fuzz tests against `FullRebuildOracle` and direct
+    `lean` compilation in `proof_explain_test.go`, `adversarial_test.go`, and `fuzz_test.go`.
+-/
+
+namespace DecrementalEgglog
+
+-- =============================================================================
+-- Theorem T1: Well-Founded Rank Acyclicity => Zero Ghost Derivations
+-- =============================================================================
+
+/-- Inductive least fixpoint (from-scratch derivability from surviving `Base` facts). -/
+inductive Derivable {α : Type u} (Base : α → Prop) (Rule : List α → α → Prop) : α → Prop where
+  | base {x : α} : Base x → Derivable Base Rule x
+  | step {ws : List α} {x : α} :
+      Rule ws x →
+      (∀ w, w ∈ ws → Derivable Base Rule w) →
+      Derivable Base Rule x
+
+/-- Well-founded rank-stratified support invariant after Phase 1 Over-Deletion. -/
+def RankSupported {α : Type u} (Base : α → Prop) (Rule : List α → α → Prop)
+    (S1 : α → Prop) (rank : α → Nat) : Prop :=
+  ∀ x, S1 x →
+    Base x ∨
+    ∃ ws : List α, Rule ws x ∧ ∀ w, w ∈ ws → S1 w ∧ rank w < rank x
+
+/--
+  Theorem T1 (`well_founded_no_ghosts`):
+  If `S1` satisfies `RankSupported Base Rule S1 rank`, then EVERY element of `S1`
+  is inductively derivable from `Base` alone (zero ghost cycles).
+  Proved for arbitrary universe `α` via strong induction on `rank x : Nat`.
+-/
+theorem well_founded_no_ghosts {α : Type u}
+    (Base : α → Prop) (Rule : List α → α → Prop)
+    (S1 : α → Prop) (rank : α → Nat)
+    (hInv : RankSupported Base Rule S1 rank) :
+    ∀ x, S1 x → Derivable Base Rule x := by
+  intro x hx
+  suffices h : ∀ n : Nat, ∀ y : α, rank y = n → S1 y → Derivable Base Rule y from
+    h (rank x) x rfl hx
+  intro n
+  refine Nat.strongRecOn n (fun k ih => ?_)
+  intro y hyRank hyS1
+  cases hInv y hyS1 with
+  | inl hBase =>
+      exact Derivable.base hBase
+  | inr hWit =>
+      rcases hWit with ⟨ws, hRule, hPrems⟩
+      refine Derivable.step hRule (fun w hw => ?_)
+      have ⟨hwS1, hwLt⟩ := hPrems w hw
+      rw [hyRank] at hwLt
+      exact ih (rank w) hwLt w rfl hwS1
+
+-- =============================================================================
+-- Theorem T2: Rank-MSF Bottleneck Optimality, Cycle Property & Cut Re-Linking
+-- =============================================================================
+
+/-- Weighted undirected multigraph over arbitrary vertex type `V` with `Nat` edge weights
+    (modeling either survival death-epochs to maximize, or derivation ranks to minimize). -/
+structure WGraph (V : Type u) where
+  adj  : V → V → Nat → Prop
+  symm : ∀ u v w, adj u v w → adj v u w
+
+/-- Undirected edge identity modulo endpoint swap. -/
+def SameUndirEdge {V : Type u} (u v a b : V) (w w0 : Nat) : Prop :=
+  w = w0 ∧ ((u = a ∧ v = b) ∨ (u = b ∧ v = a))
+
+theorem sameUndirEdge_symm_left {V : Type u} {u v a b : V} {w w0 : Nat}
+    (h : SameUndirEdge u v a b w w0) : SameUndirEdge v u a b w w0 :=
+  ⟨h.1, h.2.elim (fun h1 => Or.inr ⟨h1.2, h1.1⟩) (fun h2 => Or.inl ⟨h2.2, h2.1⟩)⟩
+
+theorem sameUndirEdge_symm_right {V : Type u} {u v a b : V} {w w0 : Nat}
+    (h : SameUndirEdge u v a b w w0) : SameUndirEdge u v b a w w0 :=
+  ⟨h.1, h.2.elim (fun h1 => Or.inr h1) (fun h2 => Or.inl h2)⟩
+
+theorem sameUndirEdge_trans_eq {V : Type u} {u v x y a b : V} {w w1 w2 : Nat}
+    (h1 : SameUndirEdge u v x y w w1) (h2 : SameUndirEdge x y a b w1 w2) :
+    SameUndirEdge u v a b w w2 := by
+  rcases h1 with ⟨rfl, h1p⟩
+  rcases h2 with ⟨rfl, h2p⟩
+  refine ⟨rfl, ?_⟩
+  rcases h1p with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
+  · exact h2p
+  · exact h2p.elim (fun h => Or.inr ⟨h.2, h.1⟩) (fun h => Or.inl ⟨h.2, h.1⟩)
+
+/-- Delete undirected weighted edge `(a, b, w0)` from `G`. -/
+def removeEdge {V : Type u} (G : WGraph V) (a b : V) (w0 : Nat) : WGraph V where
+  adj u v w := G.adj u v w ∧ ¬ SameUndirEdge u v a b w w0
+  symm u v w h := ⟨G.symm u v w h.1, fun hs => h.2 (sameUndirEdge_symm_left hs)⟩
+
+/-- Insert undirected weighted edge `(a, b, w0)` into `G`. -/
+def addEdge {V : Type u} (G : WGraph V) (a b : V) (w0 : Nat) : WGraph V where
+  adj u v w := G.adj u v w ∨ SameUndirEdge u v a b w w0
+  symm u v w h := h.elim (fun hG => Or.inl (G.symm u v w hG))
+                         (fun hs => Or.inr (sameUndirEdge_symm_left hs))
+
+/-- Subgraph inclusion predicate. -/
+def Subgraph {V : Type u} (F G : WGraph V) : Prop :=
+  ∀ u v w, F.adj u v w → G.adj u v w
+
+/-- Unrestricted connectivity path in `G`. -/
+inductive Path {V : Type u} (G : WGraph V) : V → V → Prop where
+  | nil (u : V) : Path G u u
+  | cons {u v z : V} {w : Nat} : G.adj u v w → Path G v z → Path G u z
+
+theorem Path.trans {V : Type u} {G : WGraph V} {u v z : V}
+    (p : Path G u v) (q : Path G v z) : Path G u z := by
+  induction p with
+  | nil _ => exact q
+  | cons hAdj _ ih => exact Path.cons hAdj (ih q)
+
+theorem Path.symm {V : Type u} {G : WGraph V} {u v : V}
+    (p : Path G u v) : Path G v u := by
+  induction p with
+  | nil x => exact Path.nil x
+  | cons hAdj _ ih => exact Path.trans ih (Path.cons (G.symm _ _ _ hAdj) (Path.nil _))
+
+theorem Path.mono {V : Type u} {F G : WGraph V} (hSub : Subgraph F G) {u v : V}
+    (p : Path F u v) : Path G u v := by
+  induction p with
+  | nil x => exact Path.nil x
+  | cons hAdj _ ih => exact Path.cons (hSub _ _ _ hAdj) ih
+
+/-- Path whose every edge has weight `≥ b` (bottleneck lower bound, for survival-epoch Max-MSF). -/
+inductive PathGe {V : Type u} (G : WGraph V) (b : Nat) : V → V → Prop where
+  | nil (u : V) : PathGe G b u u
+  | cons {u v z : V} {w : Nat} : G.adj u v w → b ≤ w → PathGe G b v z → PathGe G b u z
+
+theorem PathGe.trans {V : Type u} {G : WGraph V} {b : Nat} {u v z : V}
+    (p : PathGe G b u v) (q : PathGe G b v z) : PathGe G b u z := by
+  induction p with
+  | nil _ => exact q
+  | cons hAdj hGe _ ih => exact PathGe.cons hAdj hGe (ih q)
+
+theorem PathGe.symm {V : Type u} {G : WGraph V} {b : Nat} {u v : V}
+    (p : PathGe G b u v) : PathGe G b v u := by
+  induction p with
+  | nil x => exact PathGe.nil x
+  | cons hAdj hGe _ ih => exact PathGe.trans ih (PathGe.cons (G.symm _ _ _ hAdj) hGe (PathGe.nil _))
+
+theorem PathGe.weaken {V : Type u} {G : WGraph V} {b1 b2 : Nat} (hb : b1 ≤ b2) {u v : V}
+    (p : PathGe G b2 u v) : PathGe G b1 u v := by
+  induction p with
+  | nil x => exact PathGe.nil x
+  | cons hAdj hGe _ ih => exact PathGe.cons hAdj (Nat.le_trans hb hGe) ih
+
+theorem PathGe.mono {V : Type u} {F G : WGraph V} (hSub : Subgraph F G) {b : Nat} {u v : V}
+    (p : PathGe F b u v) : PathGe G b u v := by
+  induction p with
+  | nil x => exact PathGe.nil x
+  | cons hAdj hGe _ ih => exact PathGe.cons (hSub _ _ _ hAdj) hGe ih
+
+theorem PathGe.toPath {V : Type u} {G : WGraph V} {b : Nat} {u v : V}
+    (p : PathGe G b u v) : Path G u v := by
+  induction p with
+  | nil x => exact Path.nil x
+  | cons hAdj _ _ ih => exact Path.cons hAdj ih
+
+/-- Path whose every edge survives deletion up to epoch `t` (`t < epoch`). -/
+def PathAbove {V : Type u} (G : WGraph V) (t : Nat) (u v : V) : Prop :=
+  PathGe G (t + 1) u v
+
+/-- Path whose every edge has rank `≤ r` (bottleneck upper bound, for derivation-rank Min-MSF). -/
+inductive PathLe {V : Type u} (G : WGraph V) (r : Nat) : V → V → Prop where
+  | nil (u : V) : PathLe G r u u
+  | cons {u v z : V} {w : Nat} : G.adj u v w → w ≤ r → PathLe G r v z → PathLe G r u z
+
+theorem PathLe.trans {V : Type u} {G : WGraph V} {r : Nat} {u v z : V}
+    (p : PathLe G r u v) (q : PathLe G r v z) : PathLe G r u z := by
+  induction p with
+  | nil _ => exact q
+  | cons hAdj hLe _ ih => exact PathLe.cons hAdj hLe (ih q)
+
+theorem PathLe.symm {V : Type u} {G : WGraph V} {r : Nat} {u v : V}
+    (p : PathLe G r u v) : PathLe G r v u := by
+  induction p with
+  | nil x => exact PathLe.nil x
+  | cons hAdj hLe _ ih => exact PathLe.trans ih (PathLe.cons (G.symm _ _ _ hAdj) hLe (PathLe.nil _))
+
+theorem PathLe.weaken {V : Type u} {G : WGraph V} {r1 r2 : Nat} (hr : r1 ≤ r2) {u v : V}
+    (p : PathLe G r1 u v) : PathLe G r2 u v := by
+  induction p with
+  | nil x => exact PathLe.nil x
+  | cons hAdj hLe _ ih => exact PathLe.cons hAdj (Nat.le_trans hLe hr) ih
+
+theorem PathLe.mono {V : Type u} {F G : WGraph V} (hSub : Subgraph F G) {r : Nat} {u v : V}
+    (p : PathLe F r u v) : PathLe G r u v := by
+  induction p with
+  | nil x => exact PathLe.nil x
+  | cons hAdj hLe _ ih => exact PathLe.cons (hSub _ _ _ hAdj) hLe ih
+
+theorem PathLe.toPath {V : Type u} {G : WGraph V} {r : Nat} {u v : V}
+    (p : PathLe G r u v) : Path G u v := by
+  induction p with
+  | nil x => exact Path.nil x
+  | cons hAdj _ _ ih => exact Path.cons hAdj ih
+
+/-- Path whose every edge has rank strictly `< k` (used in Phase-1 `rank < maxRank` check). -/
+inductive PathLt {V : Type u} (G : WGraph V) (k : Nat) : V → V → Prop where
+  | nil (u : V) : PathLt G k u u
+  | cons {u v z : V} {w : Nat} : G.adj u v w → w < k → PathLt G k v z → PathLt G k u z
+
+theorem PathLt.trans {V : Type u} {G : WGraph V} {k : Nat} {u v z : V}
+    (p : PathLt G k u v) (q : PathLt G k v z) : PathLt G k u z := by
+  induction p with
+  | nil _ => exact q
+  | cons hAdj hLt _ ih => exact PathLt.cons hAdj hLt (ih q)
+
+theorem PathLt.mono {V : Type u} {F G : WGraph V} (hSub : Subgraph F G) {k : Nat} {u v : V}
+    (p : PathLt F k u v) : PathLt G k u v := by
+  induction p with
+  | nil x => exact PathLt.nil x
+  | cons hAdj hLt _ ih => exact PathLt.cons (hSub _ _ _ hAdj) hLt ih
+
+theorem PathLe.toPathLt {V : Type u} {G : WGraph V} {r k : Nat} (hrk : r < k) {u v : V}
+    (p : PathLe G r u v) : PathLt G k u v := by
+  induction p with
+  | nil x => exact PathLt.nil x
+  | cons hAdj hLe _ ih => exact PathLt.cons hAdj (Nat.lt_of_le_of_lt hLe hrk) ih
+
+/-- Forest acyclicity: every edge in `F` is a bridge (no alternative path exists when removed). -/
+def Acyclic {V : Type u} (F : WGraph V) : Prop :=
+  ∀ u v w, F.adj u v w → ¬ Path (removeEdge F u v w) u v
+
+/-- Max-MSF Cycle Property (death-epoch / survival formulation):
+    `F ⊆ G` and every edge `(u, v, w)` of `G` has a path in `F` whose edges all have weight `≥ w`
+    (equivalently, any non-tree edge has weight `≤` every edge on its fundamental cycle in `F`). -/
+def IsMaxMSF {V : Type u} (G F : WGraph V) : Prop :=
+  Subgraph F G ∧ ∀ u v w, G.adj u v w → PathGe F w u v
+
+/-- Min-Rank MSF Cycle Property (derivation-rank formulation matching `connForest`):
+    `F ⊆ G` and every edge `(u, v, r)` of `G` has a path in `F` whose edges all have rank `≤ r`
+    (equivalently, any non-tree edge has rank `≥` every edge on its fundamental cycle in `F`). -/
+def IsMinMSF {V : Type u} (G F : WGraph V) : Prop :=
+  Subgraph F G ∧ ∀ u v r, G.adj u v r → PathLe F r u v
+
+/--
+  Theorem T2a (`msf_survival_bottleneck_iff`):
+  If `F` satisfies the Max-MSF cycle property on `G`, then for all vertices `u, v` and all
+  bottleneck bounds `b` (hence all deletion thresholds `t`, taking `b = t + 1`),
+  there exists a path of bottleneck `≥ b` in `G` iff there exists one in `F`.
+-/
+theorem msf_bottleneck_ge_iff {V : Type u} (G F : WGraph V) (hMSF : IsMaxMSF G F)
+    (b : Nat) (u v : V) :
+    PathGe G b u v ↔ PathGe F b u v := by
+  constructor
+  · intro hp
+    induction hp with
+    | nil x => exact PathGe.nil x
+    | cons hAdj hGe _ ih =>
+        have hF : PathGe F _ _ _ := hMSF.2 _ _ _ hAdj
+        exact PathGe.trans (PathGe.weaken hGe hF) ih
+  · intro hp
+    exact PathGe.mono hMSF.1 hp
+
+theorem msf_survival_bottleneck_iff {V : Type u} (G F : WGraph V) (hMSF : IsMaxMSF G F)
+    (t : Nat) (u v : V) :
+    PathAbove G t u v ↔ PathAbove F t u v :=
+  msf_bottleneck_ge_iff G F hMSF (t + 1) u v
+
+/--
+  Theorem T2b (`msf_rank_bottleneck_iff`):
+  Order-dual Min-Rank MSF Bottleneck Optimality (generalizing Z3 T2 to unbounded graphs):
+  If `F` satisfies the Min-Rank MSF cycle property on `G`, then for all vertices `u, v`
+  and all rank thresholds `k`, `PathLt G k u v ↔ PathLt F k u v` (and `PathLe G r u v ↔ PathLe F r u v`).
+-/
+theorem msf_bottleneck_le_iff {V : Type u} (G F : WGraph V) (hMSF : IsMinMSF G F)
+    (r : Nat) (u v : V) :
+    PathLe G r u v ↔ PathLe F r u v := by
+  constructor
+  · intro hp
+    induction hp with
+    | nil x => exact PathLe.nil x
+    | cons hAdj hLe _ ih =>
+        have hF : PathLe F _ _ _ := hMSF.2 _ _ _ hAdj
+        exact PathLe.trans (PathLe.weaken hLe hF) ih
+  · intro hp
+    exact PathLe.mono hMSF.1 hp
+
+theorem msf_rank_bottleneck_iff {V : Type u} (G F : WGraph V) (hMSF : IsMinMSF G F)
+    (k : Nat) (u v : V) :
+    PathLt G k u v ↔ PathLt F k u v := by
+  constructor
+  · intro hp
+    induction hp with
+    | nil x => exact PathLt.nil x
+    | cons hAdj hLt _ ih =>
+        have hF : PathLe F _ _ _ := hMSF.2 _ _ _ hAdj
+        exact PathLt.trans (PathLe.toPathLt hLt hF) ih
+  · intro hp
+    exact PathLt.mono hMSF.1 hp
+
+/-- Constructive path decomposition across an added bridge edge `(a, b, w0)` (zero axioms). -/
+theorem path_addEdge_split {V : Type u} (G : WGraph V) (a b : V) (w0 : Nat) :
+    ∀ {u v : V}, Path (addEdge G a b w0) u v →
+      Path G u v ∨
+      (Path G u a ∧ Path G b v) ∨
+      (Path G u b ∧ Path G a v) := by
+  intro u v hp
+  induction hp with
+  | nil x => exact Or.inl (Path.nil x)
+  | cons hAdj _ ih =>
+      cases ih with
+      | inl hTail =>
+          cases hAdj with
+          | inl hG => exact Or.inl (Path.cons hG hTail)
+          | inr hNew =>
+              rcases hNew with ⟨_, ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩⟩
+              · exact Or.inr (Or.inl ⟨Path.nil _, hTail⟩)
+              · exact Or.inr (Or.inr ⟨Path.nil _, hTail⟩)
+      | inr hSplit =>
+          cases hSplit with
+          | inl hAB =>
+              cases hAdj with
+              | inl hG => exact Or.inr (Or.inl ⟨Path.cons hG hAB.1, hAB.2⟩)
+              | inr hNew =>
+                  rcases hNew with ⟨_, ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩⟩
+                  · exact Or.inr (Or.inl ⟨Path.nil _, hAB.2⟩)
+                  · exact Or.inl hAB.2
+          | inr hBA =>
+              cases hAdj with
+              | inl hG => exact Or.inr (Or.inr ⟨Path.cons hG hBA.1, hBA.2⟩)
+              | inr hNew =>
+                  rcases hNew with ⟨_, ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩⟩
+                  · exact Or.inl hBA.2
+                  · exact Or.inr (Or.inr ⟨Path.nil _, hBA.2⟩)
+
+/--
+  Theorem T2c (`relink_preserves_acyclic`):
+  Cutting a forest edge leaves an acyclic forest `F'`, and re-linking two disconnected
+  components (`¬ Path F' a b`) via ANY crossing bridge `(a, b, w0)` preserves acyclicity
+  without creating any cycle (zero axioms, arbitrary vertex universe `V`).
+-/
+theorem removeEdge_preserves_acyclic {V : Type u} (F : WGraph V) (a b : V) (w0 : Nat)
+    (hAc : Acyclic F) : Acyclic (removeEdge F a b w0) := by
+  intro u v w hAdj hLoop
+  apply hAc u v w hAdj.1
+  have hSub : Subgraph (removeEdge (removeEdge F a b w0) u v w) (removeEdge F u v w) :=
+    fun _ _ _ hx => ⟨hx.1.1, hx.2⟩
+  exact Path.mono hSub hLoop
+
+theorem relink_preserves_acyclic {V : Type u} (F' : WGraph V) (a b : V) (w0 : Nat)
+    (hAc : Acyclic F') (hDisconn : ¬ Path F' a b) :
+    Acyclic (addEdge F' a b w0) := by
+  intro u v w hAdj hLoop
+  cases hAdj with
+  | inr hNew =>
+      -- Removing the newly added edge leaves a subgraph of `F'`, contradicting `¬ Path F' a b`.
+      have hSub : Subgraph (removeEdge (addEdge F' a b w0) u v w) F' := by
+        intro x y wx hx
+        cases hx.1 with
+        | inl hF' => exact hF'
+        | inr hSame =>
+            exfalso
+            exact hx.2 (sameUndirEdge_trans_eq hSame (by
+              rcases hNew with ⟨rfl, ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩⟩
+              · exact ⟨rfl, Or.inl ⟨rfl, rfl⟩⟩
+              · exact ⟨rfl, Or.inr ⟨rfl, rfl⟩⟩))
+      have hPathF' : Path F' u v := Path.mono hSub hLoop
+      rcases hNew with ⟨_, ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩⟩
+      · exact hDisconn hPathF'
+      · exact hDisconn (Path.symm hPathF')
+  | inl hOld =>
+      -- Removing an existing edge `(u, v, w)` from `addEdge F' a b w0` sits inside
+      -- `addEdge (removeEdge F' u v w) a b w0`.
+      have hSub : Subgraph (removeEdge (addEdge F' a b w0) u v w)
+                           (addEdge (removeEdge F' u v w) a b w0) := by
+        intro x y wx hx
+        cases hx.1 with
+        | inl hF' => exact Or.inl ⟨hF', hx.2⟩
+        | inr hSame => exact Or.inr hSame
+      have hSplit := path_addEdge_split (removeEdge F' u v w) a b w0 (Path.mono hSub hLoop)
+      have hDropSub : Subgraph (removeEdge F' u v w) F' := fun _ _ _ h => h.1
+      cases hSplit with
+      | inl hDirect =>
+          exact hAc u v w hOld hDirect
+      | inr hCross =>
+          cases hCross with
+          | inl hUA_BV =>
+              have hAU : Path F' a u := Path.symm (Path.mono hDropSub hUA_BV.1)
+              have hVB : Path F' v b := Path.symm (Path.mono hDropSub hUA_BV.2)
+              exact hDisconn (Path.trans hAU (Path.cons hOld hVB))
+          | inr hUB_AV =>
+              have hAV : Path F' a v := Path.mono hDropSub hUB_AV.2
+              have hUB : Path F' u b := Path.mono hDropSub hUB_AV.1
+              exact hDisconn (Path.trans hAV (Path.cons (F'.symm _ _ _ hOld) hUB))
+
+/-- Decidable split of a `PathGe` walk across a removed edge `(x, y, w_del)`. -/
+theorem pathGe_split_removeEdge {V : Type u} [DecidableEq V]
+    (F : WGraph V) (x y : V) (w_del b : Nat) :
+    ∀ {u v : V}, PathGe F b u v →
+      PathGe (removeEdge F x y w_del) b u v ∨
+      (b ≤ w_del ∧ PathGe (removeEdge F x y w_del) b u x ∧ PathGe (removeEdge F x y w_del) b y v) ∨
+      (b ≤ w_del ∧ PathGe (removeEdge F x y w_del) b u y ∧ PathGe (removeEdge F x y w_del) b x v) := by
+  intro u v hp
+  induction hp with
+  | nil z => exact Or.inl (PathGe.nil z)
+  | @cons u m z w hAdj hGe _ ih =>
+      have hDec : SameUndirEdge u m x y w w_del ∨ ¬ SameUndirEdge u m x y w w_del := by
+        by_cases hw : w = w_del
+        · by_cases h1 : u = x ∧ m = y
+          · exact Or.inl ⟨hw, Or.inl h1⟩
+          · by_cases h2 : u = y ∧ m = x
+            · exact Or.inl ⟨hw, Or.inr h2⟩
+            · exact Or.inr (fun hs => hs.2.elim h1 h2)
+        · exact Or.inr (fun hs => hw hs.1)
+      cases hDec with
+      | inr hNotDel =>
+          have hKeep : (removeEdge F x y w_del).adj u m w := ⟨hAdj, hNotDel⟩
+          cases ih with
+          | inl hTail => exact Or.inl (PathGe.cons hKeep hGe hTail)
+          | inr hSplit =>
+              cases hSplit with
+              | inl hXY => exact Or.inr (Or.inl ⟨hXY.1, PathGe.cons hKeep hGe hXY.2.1, hXY.2.2⟩)
+              | inr hYX => exact Or.inr (Or.inr ⟨hYX.1, PathGe.cons hKeep hGe hYX.2.1, hYX.2.2⟩)
+      | inl hIsDel =>
+          rcases hIsDel with ⟨rfl, ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩⟩
+          · cases ih with
+            | inl hTail => exact Or.inr (Or.inl ⟨hGe, PathGe.nil _, hTail⟩)
+            | inr hSplit =>
+                cases hSplit with
+                | inl hXY => exact Or.inr (Or.inl ⟨hGe, PathGe.nil _, hXY.2.2⟩)
+                | inr hYX => exact Or.inl hYX.2.2
+          · cases ih with
+            | inl hTail => exact Or.inr (Or.inr ⟨hGe, PathGe.nil _, hTail⟩)
+            | inr hSplit =>
+                cases hSplit with
+                | inl hXY => exact Or.inl hXY.2.2
+                | inr hYX => exact Or.inr (Or.inr ⟨hGe, PathGe.nil _, hYX.2.2⟩)
+
+/--
+  Theorem T2d (`msf_relink_preserves_max_msf`):
+  Cutting tree edge `(x, y, w_del)` from an acyclic Max-MSF `F` of `G` (`G' = G \ {e_del}`,
+  `F' = F \ {e_del}`) and re-linking on a highest-survival-epoch crossing bridge `(a, b, w_rep)`
+  in `G'` preserves BOTH acyclicity (`Acyclic`) and the full Max-MSF Cycle Property (`IsMaxMSF G'`).
+-/
+theorem msf_relink_preserves_max_msf {V : Type u} [DecidableEq V]
+    (G F : WGraph V) (x y a b : V) (w_del w_rep : Nat)
+    (hMSF : IsMaxMSF G F) (hAc : Acyclic F)
+    (hInF : F.adj x y w_del)
+    (hRepInG' : (removeEdge G x y w_del).adj a b w_rep)
+    (hRepCross : ¬ Path (removeEdge F x y w_del) a b)
+    (hRepMax : ∀ p q w, (removeEdge G x y w_del).adj p q w →
+      ¬ Path (removeEdge F x y w_del) p q → w ≤ w_rep) :
+    let G' := removeEdge G x y w_del
+    let F'' := addEdge (removeEdge F x y w_del) a b w_rep
+    Acyclic F'' ∧ IsMaxMSF G' F'' := by
+  intro G' F''
+  let F' := removeEdge F x y w_del
+  have hAcF' : Acyclic F' := removeEdge_preserves_acyclic F x y w_del hAc
+  have hAcF'' : Acyclic F'' := relink_preserves_acyclic F' a b w_rep hAcF' hRepCross
+  have hDisjXY : ¬ Path F' x y := hAc x y w_del hInF
+  -- Decompose the F-path of the replacement edge `(a, b, w_rep)` across the cut `e_del`.
+  have hRepF : PathGe F w_rep a b := hMSF.2 a b w_rep hRepInG'.1
+  have hRepSplit := pathGe_split_removeEdge F x y w_del w_rep hRepF
+  have hSubF'F'' : Subgraph F' F'' := fun _ _ _ h => Or.inl h
+  have hBridgeAdj : F''.adj a b w_rep := Or.inr ⟨rfl, Or.inl ⟨rfl, rfl⟩⟩
+  -- Build a `PathGe F'' w_rep x y` (connecting the two cut sides via the max-epoch bridge `(a, b, w_rep)`!).
+  have hCutBridge : PathGe F'' w_rep x y := by
+    cases hRepSplit with
+    | inl hNoCut =>
+        exact False.elim (hRepCross (PathGe.toPath hNoCut))
+    | inr hCross =>
+        cases hCross with
+        | inl hAX_BY =>
+            have hXA : PathGe F'' w_rep x a := PathGe.mono hSubF'F'' (PathGe.symm hAX_BY.2.1)
+            have hBY : PathGe F'' w_rep b y := PathGe.mono hSubF'F'' (PathGe.symm hAX_BY.2.2)
+            exact PathGe.trans hXA (PathGe.cons hBridgeAdj (Nat.le_refl _) hBY)
+        | inr hAY_BX =>
+            have hXB : PathGe F'' w_rep x b := PathGe.mono hSubF'F'' hAY_BX.2.2
+            have hAY : PathGe F'' w_rep a y := PathGe.mono hSubF'F'' hAY_BX.2.1
+            exact PathGe.trans hXB (PathGe.cons (F''.symm _ _ _ hBridgeAdj) (Nat.le_refl _) hAY)
+  refine ⟨hAcF'', ?_, ?_⟩
+  · -- Subgraph: `F'' ⊆ G'`
+    intro u v w hAdj
+    cases hAdj with
+    | inl hF' => exact ⟨hMSF.1 u v w hF'.1, hF'.2⟩
+    | inr hSame =>
+        rcases hSame with ⟨rfl, ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩⟩
+        · exact hRepInG'
+        · exact G'.symm _ _ _ hRepInG'
+  · -- Max-MSF Cycle Property on `G'`
+    intro p q w hPQ
+    have hPathF : PathGe F w p q := hMSF.2 p q w hPQ.1
+    cases pathGe_split_removeEdge F x y w_del w hPathF with
+    | inl hInF' =>
+        exact PathGe.mono hSubF'F'' hInF'
+    | inr hSplit =>
+        cases hSplit with
+        | inl hPX_YQ =>
+            -- Since `p ~ x` and `y ~ q` in `F'`, `(p, q)` crosses the cut (otherwise `x ~ y` in `F'`).
+            have hNotConn : ¬ Path F' p q := fun hConn =>
+              hDisjXY (Path.trans (Path.symm (PathGe.toPath hPX_YQ.2.1))
+                                  (Path.trans hConn (Path.symm (PathGe.toPath hPX_YQ.2.2))))
+            have hwLe : w ≤ w_rep := hRepMax p q w hPQ hNotConn
+            exact PathGe.trans (PathGe.mono hSubF'F'' hPX_YQ.2.1)
+                  (PathGe.trans (PathGe.weaken hwLe hCutBridge)
+                                (PathGe.mono hSubF'F'' hPX_YQ.2.2))
+        | inr hPY_XQ =>
+            have hNotConn : ¬ Path F' p q := fun hConn =>
+              hDisjXY (Path.trans (PathGe.toPath hPY_XQ.2.2)
+                                  (Path.trans (Path.symm hConn) (PathGe.toPath hPY_XQ.2.1)))
+            have hwLe : w ≤ w_rep := hRepMax p q w hPQ hNotConn
+            exact PathGe.trans (PathGe.mono hSubF'F'' hPY_XQ.2.1)
+                  (PathGe.trans (PathGe.symm (PathGe.weaken hwLe hCutBridge))
+                                (PathGe.mono hSubF'F'' hPY_XQ.2.2))
+
+/-- Order-dual split of a `PathLe` walk across a removed edge `(x, y, r_del)`. -/
+theorem pathLe_split_removeEdge {V : Type u} [DecidableEq V]
+    (F : WGraph V) (x y : V) (r_del r : Nat) :
+    ∀ {u v : V}, PathLe F r u v →
+      PathLe (removeEdge F x y r_del) r u v ∨
+      (r_del ≤ r ∧ PathLe (removeEdge F x y r_del) r u x ∧ PathLe (removeEdge F x y r_del) r y v) ∨
+      (r_del ≤ r ∧ PathLe (removeEdge F x y r_del) r u y ∧ PathLe (removeEdge F x y r_del) r x v) := by
+  intro u v hp
+  induction hp with
+  | nil z => exact Or.inl (PathLe.nil z)
+  | @cons u m z w hAdj hLe _ ih =>
+      have hDec : SameUndirEdge u m x y w r_del ∨ ¬ SameUndirEdge u m x y w r_del := by
+        by_cases hw : w = r_del
+        · by_cases h1 : u = x ∧ m = y
+          · exact Or.inl ⟨hw, Or.inl h1⟩
+          · by_cases h2 : u = y ∧ m = x
+            · exact Or.inl ⟨hw, Or.inr h2⟩
+            · exact Or.inr (fun hs => hs.2.elim h1 h2)
+        · exact Or.inr (fun hs => hw hs.1)
+      cases hDec with
+      | inr hNotDel =>
+          have hKeep : (removeEdge F x y r_del).adj u m w := ⟨hAdj, hNotDel⟩
+          cases ih with
+          | inl hTail => exact Or.inl (PathLe.cons hKeep hLe hTail)
+          | inr hSplit =>
+              cases hSplit with
+              | inl hXY => exact Or.inr (Or.inl ⟨hXY.1, PathLe.cons hKeep hLe hXY.2.1, hXY.2.2⟩)
+              | inr hYX => exact Or.inr (Or.inr ⟨hYX.1, PathLe.cons hKeep hLe hYX.2.1, hYX.2.2⟩)
+      | inl hIsDel =>
+          rcases hIsDel with ⟨rfl, ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩⟩
+          · cases ih with
+            | inl hTail => exact Or.inr (Or.inl ⟨hLe, PathLe.nil _, hTail⟩)
+            | inr hSplit =>
+                cases hSplit with
+                | inl hXY => exact Or.inr (Or.inl ⟨hLe, PathLe.nil _, hXY.2.2⟩)
+                | inr hYX => exact Or.inl hYX.2.2
+          · cases ih with
+            | inl hTail => exact Or.inr (Or.inr ⟨hLe, PathLe.nil _, hTail⟩)
+            | inr hSplit =>
+                cases hSplit with
+                | inl hXY => exact Or.inl hXY.2.2
+                | inr hYX => exact Or.inr (Or.inr ⟨hLe, PathLe.nil _, hYX.2.2⟩)
+
+/--
+  Theorem T2e (`msf_relink_preserves_min_msf`):
+  Order-dual Min-Rank MSF cut re-linking (exact formal model of `connForest.cutTreeEdge`
+  zero-cascade swaps): re-linking on a minimum-rank crossing bridge preserves BOTH acyclicity
+  and the full Min-Rank MSF Cycle Property!
+-/
+theorem msf_relink_preserves_min_msf {V : Type u} [DecidableEq V]
+    (G F : WGraph V) (x y a b : V) (r_del r_rep : Nat)
+    (hMSF : IsMinMSF G F) (hAc : Acyclic F)
+    (hInF : F.adj x y r_del)
+    (hRepInG' : (removeEdge G x y r_del).adj a b r_rep)
+    (hRepCross : ¬ Path (removeEdge F x y r_del) a b)
+    (hRepMin : ∀ p q r, (removeEdge G x y r_del).adj p q r →
+      ¬ Path (removeEdge F x y r_del) p q → r_rep ≤ r) :
+    let G' := removeEdge G x y r_del
+    let F'' := addEdge (removeEdge F x y r_del) a b r_rep
+    Acyclic F'' ∧ IsMinMSF G' F'' := by
+  intro G' F''
+  let F' := removeEdge F x y r_del
+  have hAcF' : Acyclic F' := removeEdge_preserves_acyclic F x y r_del hAc
+  have hAcF'' : Acyclic F'' := relink_preserves_acyclic F' a b r_rep hAcF' hRepCross
+  have hDisjXY : ¬ Path F' x y := hAc x y r_del hInF
+  have hRepF : PathLe F r_rep a b := hMSF.2 a b r_rep hRepInG'.1
+  have hRepSplit := pathLe_split_removeEdge F x y r_del r_rep hRepF
+  have hSubF'F'' : Subgraph F' F'' := fun _ _ _ h => Or.inl h
+  have hBridgeAdj : F''.adj a b r_rep := Or.inr ⟨rfl, Or.inl ⟨rfl, rfl⟩⟩
+  have hCutBridge : PathLe F'' r_rep x y := by
+    cases hRepSplit with
+    | inl hNoCut => exact False.elim (hRepCross (PathLe.toPath hNoCut))
+    | inr hCross =>
+        cases hCross with
+        | inl hAX_BY =>
+            have hXA : PathLe F'' r_rep x a := PathLe.mono hSubF'F'' (PathLe.symm hAX_BY.2.1)
+            have hBY : PathLe F'' r_rep b y := PathLe.mono hSubF'F'' (PathLe.symm hAX_BY.2.2)
+            exact PathLe.trans hXA (PathLe.cons hBridgeAdj (Nat.le_refl _) hBY)
+        | inr hAY_BX =>
+            have hXB : PathLe F'' r_rep x b := PathLe.mono hSubF'F'' hAY_BX.2.2
+            have hAY : PathLe F'' r_rep a y := PathLe.mono hSubF'F'' hAY_BX.2.1
+            exact PathLe.trans hXB (PathLe.cons (F''.symm _ _ _ hBridgeAdj) (Nat.le_refl _) hAY)
+  refine ⟨hAcF'', ?_, ?_⟩
+  · intro u v w hAdj
+    cases hAdj with
+    | inl hF' => exact ⟨hMSF.1 u v w hF'.1, hF'.2⟩
+    | inr hSame =>
+        rcases hSame with ⟨rfl, ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩⟩
+        · exact hRepInG'
+        · exact G'.symm _ _ _ hRepInG'
+  · intro p q r hPQ
+    have hPathF : PathLe F r p q := hMSF.2 p q r hPQ.1
+    cases pathLe_split_removeEdge F x y r_del r hPathF with
+    | inl hInF' => exact PathLe.mono hSubF'F'' hInF'
+    | inr hSplit =>
+        cases hSplit with
+        | inl hPX_YQ =>
+            have hNotConn : ¬ Path F' p q := fun hConn =>
+              hDisjXY (Path.trans (Path.symm (PathLe.toPath hPX_YQ.2.1))
+                                  (Path.trans hConn (Path.symm (PathLe.toPath hPX_YQ.2.2))))
+            have hrGe : r_rep ≤ r := hRepMin p q r hPQ hNotConn
+            exact PathLe.trans (PathLe.mono hSubF'F'' hPX_YQ.2.1)
+                  (PathLe.trans (PathLe.weaken hrGe hCutBridge)
+                                (PathLe.mono hSubF'F'' hPX_YQ.2.2))
+        | inr hPY_XQ =>
+            have hNotConn : ¬ Path F' p q := fun hConn =>
+              hDisjXY (Path.trans (PathLe.toPath hPY_XQ.2.2)
+                                  (Path.trans (Path.symm hConn) (PathLe.toPath hPY_XQ.2.1)))
+            have hrGe : r_rep ≤ r := hRepMin p q r hPQ hNotConn
+            exact PathLe.trans (PathLe.mono hSubF'F'' hPY_XQ.2.1)
+                  (PathLe.trans (PathLe.symm (PathLe.weaken hrGe hCutBridge))
+                                (PathLe.mono hSubF'F'' hPY_XQ.2.2))
+
+-- =============================================================================
+-- Theorem T3: Universal DRed-CC Knaster-Tarski Sandwich Theorem
+-- =============================================================================
+
+/-- Abstract partial order structure (pure Init, zero Mathlib dependency). -/
+structure Poset (D : Type u) where
+  le          : D → D → Prop
+  le_refl     : ∀ x, le x x
+  le_antisymm : ∀ x y, le x y → le y x → x = y
+  le_trans    : ∀ x y z, le x y → le y z → le x z
+
+/-- `S_star` is the least fixpoint of `T` in `P`. -/
+def IsLeastFixpoint {D : Type u} (P : Poset D) (T : D → D) (S_star : D) : Prop :=
+  T S_star = S_star ∧ ∀ Y, T Y = Y → P.le S_star Y
+
+/-- `S2` is the least fixpoint of `T` above lower bound `S1` in `P`. -/
+def IsLeastFixpointAbove {D : Type u} (P : Poset D) (T : D → D) (S1 S2 : D) : Prop :=
+  T S2 = S2 ∧ P.le S1 S2 ∧ ∀ Y, T Y = Y → P.le S1 Y → P.le S2 Y
+
+/--
+  Theorem T3 (`dred_cc_sandwich`):
+  For ANY partial order `P`, ANY operator `T`, least fixpoint `S_star`,
+  and ANY Phase-1 lower approximation `S1 ≤ S_star`, the Phase-2/3 least fixpoint
+  `S2` above `S1` is IDENTICAL to the from-scratch least fixpoint `S_star`.
+-/
+theorem dred_cc_sandwich {D : Type u} (P : Poset D) (T : D → D)
+    (S_star S1 S2 : D)
+    (hStar : IsLeastFixpoint P T S_star)
+    (hSound : P.le S1 S_star)
+    (hSat : IsLeastFixpointAbove P T S1 S2) :
+    S2 = S_star := by
+  have hS2_le_Star : P.le S2 S_star := hSat.2.2 S_star hStar.1 hSound
+  have hStar_le_S2 : P.le S_star S2 := hStar.2 S2 hSat.1
+  exact P.le_antisymm S2 S_star hS2_le_Star hStar_le_S2
+
+/-- One-step immediate consequence operator `T_step` on predicate sets `α → Prop`. -/
+def ImmediateConsequence {α : Type u} (Base : α → Prop) (Rule : List α → α → Prop)
+    (S : α → Prop) : α → Prop :=
+  fun x => Base x ∨ ∃ ws : List α, Rule ws x ∧ ∀ w, w ∈ ws → S w
+
+theorem derivable_is_fixpoint {α : Type u} (Base : α → Prop) (Rule : List α → α → Prop) :
+    ∀ x, ImmediateConsequence Base Rule (Derivable Base Rule) x ↔ Derivable Base Rule x := by
+  intro x
+  constructor
+  · intro h
+    cases h with
+    | inl hb => exact Derivable.base hb
+    | inr hw =>
+        rcases hw with ⟨ws, hr, hp⟩
+        exact Derivable.step hr hp
+  · intro hd
+    cases hd with
+    | base hb => exact Or.inl hb
+    | step hr hp => exact Or.inr ⟨_, hr, hp⟩
+
+theorem derivable_le_any_closed {α : Type u} (Base : α → Prop) (Rule : List α → α → Prop)
+    (Y : α → Prop) (hClosed : ∀ x, ImmediateConsequence Base Rule Y x → Y x) :
+    ∀ x, Derivable Base Rule x → Y x := by
+  intro x hd
+  induction hd with
+  | base hb => exact hClosed _ (Or.inl hb)
+  | step hr _ ih => exact hClosed _ (Or.inr ⟨_, hr, ih⟩)
+
+/--
+  Combined Decremental Exactness Corollary (zero axioms — no `propext`/`funext` required):
+  If Phase 1 leaves `S1` satisfying `RankSupported Base Rule S1 rank`, and Phase 2/3
+  computes `S2` as a closed set above `S1` minimal among all closed sets above `S1`,
+  then `S2` agrees point-for-point with the from-scratch least fixpoint `Derivable Base Rule`.
+-/
+theorem decremental_exactness_pointwise {α : Type u}
+    (Base : α → Prop) (Rule : List α → α → Prop)
+    (S1 S2 : α → Prop) (rank : α → Nat)
+    (hPhase1 : RankSupported Base Rule S1 rank)
+    (hS2_closed : ∀ x, ImmediateConsequence Base Rule S2 x → S2 x)
+    (hS2_minimal_above : ∀ Y : α → Prop,
+        (∀ x, ImmediateConsequence Base Rule Y x → Y x) →
+        (∀ x, S1 x → Y x) →
+        (∀ x, S2 x → Y x)) :
+    ∀ x, S2 x ↔ Derivable Base Rule x := by
+  have hS1_sub_Der : ∀ x, S1 x → Derivable Base Rule x :=
+    well_founded_no_ghosts Base Rule S1 rank hPhase1
+  have hDer_closed : ∀ x, ImmediateConsequence Base Rule (Derivable Base Rule) x → Derivable Base Rule x :=
+    fun x h => (derivable_is_fixpoint Base Rule x).mp h
+  intro x
+  constructor
+  · intro hxS2
+    exact hS2_minimal_above (Derivable Base Rule) hDer_closed hS1_sub_Der x hxS2
+  · intro hxDer
+    exact derivable_le_any_closed Base Rule S2 hS2_closed x hxDer
+
+-- =============================================================================
+-- Theorem T4: Decremental Proof-Path Acyclicity & Equality Interpreter Soundness
+-- =============================================================================
+
+/-- Duplicate-free list predicate (pure Init, zero Mathlib dependency). -/
+inductive NoDup {α : Type u} : List α → Prop where
+  | nil : NoDup []
+  | cons {x : α} {xs : List α} : x ∉ xs → NoDup xs → NoDup (x :: xs)
+
+/-- Concrete surviving walk in `G` after deleting all edges with `epoch ≤ t` (every edge has `t < ep`). -/
+inductive WalkAbove {V : Type u} (G : WGraph V) (t : Nat) : V → V → Type u where
+  | nil (u : V) : WalkAbove G t u u
+  | cons {u v z : V} {ep : Nat} :
+      G.adj u v ep → t < ep → WalkAbove G t v z → WalkAbove G t u z
+
+/-- Full vertex sequence visited by a surviving walk (start vertex through end vertex). -/
+def WalkAbove.vertices {V : Type u} {G : WGraph V} {t : Nat} :
+    {u v : V} → WalkAbove G t u v → List V
+  | _, _, .nil u => [u]
+  | _, _, .cons (u := u) _ _ rest => u :: rest.vertices
+
+theorem WalkAbove.start_mem_vertices {V : Type u} {G : WGraph V} {t : Nat}
+    {u v : V} (w : WalkAbove G t u v) : u ∈ w.vertices := by
+  cases w with
+  | nil _ => exact List.Mem.head _
+  | cons _ _ _ => exact List.Mem.head _
+
+theorem WalkAbove.end_mem_vertices {V : Type u} {G : WGraph V} {t : Nat}
+    {u v : V} (w : WalkAbove G t u v) : v ∈ w.vertices := by
+  induction w with
+  | nil _ => exact List.Mem.head _
+  | cons _ _ _ ih => exact List.Mem.tail _ ih
+
+/-- Every edge traversed by `WalkAbove G t u v` is active (`t < ep`) and belongs to `G`. -/
+def WalkAbove.edges {V : Type u} {G : WGraph V} {t : Nat} :
+    {u v : V} → WalkAbove G t u v → List (V × V × Nat)
+  | _, _, .nil _ => []
+  | _, _, .cons (u := u) (v := v) (ep := ep) _ _ rest => (u, v, ep) :: rest.edges
+
+theorem WalkAbove.all_edges_active {V : Type u} {G : WGraph V} {t : Nat}
+    {u v : V} (w : WalkAbove G t u v) :
+    ∀ e, e ∈ w.edges → G.adj e.1 e.2.1 e.2.2 ∧ t < e.2.2 := by
+  induction w with
+  | nil _ =>
+      intro e he
+      cases he
+  | cons hAdj hGt _ ih =>
+      intro e he
+      cases he with
+      | head => exact ⟨hAdj, hGt⟩
+      | tail _ hMem => exact ih e hMem
+
+/-- Slice a cycle-free walk starting at a vertex `a` known to lie on it. -/
+def WalkAbove.dropUntil {V : Type u} [DecidableEq V] {G : WGraph V} {t : Nat} :
+    {u v : V} → (a : V) → (w : WalkAbove G t u v) → a ∈ w.vertices → NoDup w.vertices →
+    { sw : WalkAbove G t a v // NoDup sw.vertices }
+  | u, _, a, .nil _, hMem, hND => by
+      have hEq : a = u := by
+        cases hMem with
+        | head => rfl
+        | tail _ hEmpty => cases hEmpty
+      subst hEq
+      exact ⟨.nil a, hND⟩
+  | u, _, a, .cons hAdj hGt rest, hMem, hND =>
+      if hEq : u = a then
+        by subst hEq; exact ⟨.cons hAdj hGt rest, hND⟩
+      else by
+        have hMemRest : a ∈ rest.vertices := by
+          cases hMem with
+          | head => exact False.elim (hEq rfl)
+          | tail _ hR => exact hR
+        have hNDRest : NoDup rest.vertices := by
+          cases hND with
+          | cons _ hR => exact hR
+        exact WalkAbove.dropUntil a rest hMemRest hNDRest
+
+/-- Constructive decidable list membership (zero `propext`). -/
+def memDec {V : Type u} [DecidableEq V] (x : V) : (l : List V) → Decidable (x ∈ l)
+  | [] => isFalse (fun h => by cases h)
+  | y :: ys =>
+      if h : x = y then
+        isTrue (by subst h; exact List.Mem.head ys)
+      else
+        match memDec x ys with
+        | isTrue ht => isTrue (List.Mem.tail y ht)
+        | isFalse hf => isFalse (fun hm => by
+            cases hm with
+            | head => exact h rfl
+            | tail _ hTail => exact hf hTail)
+
+/-- Constructive loop erasure: converts any surviving walk into a cycle-free (`NoDup`) simple walk
+    retaining strictly active (`t < epoch`) edges. -/
+def eraseLoops {V : Type u} [DecidableEq V] {G : WGraph V} {t : Nat} :
+    {u v : V} → WalkAbove G t u v → { sw : WalkAbove G t u v // NoDup sw.vertices }
+  | _, _, .nil u =>
+      ⟨.nil u, NoDup.cons (fun h => by cases h) NoDup.nil⟩
+  | u, _, .cons hAdj hGt rest =>
+      let ⟨sw, hND⟩ := eraseLoops rest
+      match memDec u sw.vertices with
+      | isTrue hMem => WalkAbove.dropUntil u sw hMem hND
+      | isFalse hMem => ⟨.cons hAdj hGt sw, NoDup.cons hMem hND⟩
+
+/-- Any walk avoiding vertex `x` (`x ∉ w.vertices`) also avoids every edge incident to `x`. -/
+theorem WalkAbove.toPath_avoiding {V : Type u} {G : WGraph V} {t : Nat}
+    (x y : V) (w0 : Nat) :
+    ∀ {u v : V} (w : WalkAbove G t u v), x ∉ w.vertices →
+      Path (removeEdge G x y w0) u v := by
+  intro u v w hNotMem
+  induction w with
+  | nil z => exact Path.nil z
+  | @cons a b z ep hAdj _ rest ih =>
+      have hNeA : a ≠ x := fun hEq => hNotMem (by subst hEq; exact List.Mem.head _)
+      have hNotRest : x ∉ rest.vertices := fun hIn => hNotMem (List.Mem.tail _ hIn)
+      have hNeB : b ≠ x := fun hEq => hNotRest (by subst hEq; exact WalkAbove.start_mem_vertices rest)
+      have hNotSame : ¬ SameUndirEdge a b x y ep w0 := by
+        intro hs
+        rcases hs.2 with ⟨hAX, _⟩ | ⟨_, hBX⟩
+        · exact hNeA hAX
+        · exact hNeB hBX
+      exact Path.cons ⟨hAdj, hNotSame⟩ (ih hNotRest)
+
+/-- Simple-edge weight uniqueness in a forest (each undirected forest edge carries one epoch). -/
+def UniqueEdgeEpoch {V : Type u} (F : WGraph V) : Prop :=
+  ∀ u v w1 w2, F.adj u v w1 → F.adj u v w2 → w1 = w2
+
+/--
+  Theorem T4a (`forest_simple_walk_unique`):
+  In an acyclic spanning forest `F` with unique edge epochs, any two cycle-free (`NoDup`)
+  surviving walks between `u` and `v` are IDENTICAL (`w1 = w2`).
+-/
+theorem forest_simple_walk_unique {V : Type u} [DecidableEq V]
+    (F : WGraph V) (t : Nat)
+    (hAc : Acyclic F) (hUniq : UniqueEdgeEpoch F) :
+    ∀ {u v : V} (w1 w2 : WalkAbove F t u v),
+      NoDup w1.vertices → NoDup w2.vertices → w1 = w2 := by
+  intro u v w1
+  induction w1 with
+  | nil u =>
+      intro w2 _ hND2
+      cases w2 with
+      | nil _ => rfl
+      | cons _ _ rest =>
+          cases hND2 with
+          | cons hNotIn _ =>
+              exact False.elim (hNotIn (WalkAbove.end_mem_vertices rest))
+  | @cons u m1 v ep1 hAdj1 hGt1 rest1 ih =>
+      intro w2 hND1 hND2
+      cases hND1 with
+      | cons hUnotRest1 hNDRest1 =>
+          cases w2 with
+          | nil _ =>
+              exact False.elim (hUnotRest1 (WalkAbove.end_mem_vertices rest1))
+          | @cons _ m2 _ ep2 hAdj2 hGt2 rest2 =>
+              cases hND2 with
+              | cons hUnotRest2 hNDRest2 =>
+                  have hEqM : m1 = m2 := by
+                    by_cases hm : m1 = m2
+                    · exact hm
+                    · exfalso
+                      -- Both `rest1` (m1 ~> v) and `rest2` (m2 ~> v) avoid `u`, so neither uses `(u, m1, ep1)`.
+                      have p1 : Path (removeEdge F u m1 ep1) m1 v :=
+                        WalkAbove.toPath_avoiding u m1 ep1 rest1 hUnotRest1
+                      have p2 : Path (removeEdge F u m1 ep1) m2 v :=
+                        WalkAbove.toPath_avoiding u m1 ep1 rest2 hUnotRest2
+                      -- Also `(u, m2, ep2)` is distinct from `(u, m1, ep1)` because `m1 ≠ m2` (and `u ≠ m1`).
+                      have hUneqM1 : u ≠ m1 := fun hEq =>
+                        hUnotRest1 (by subst hEq; exact WalkAbove.start_mem_vertices rest1)
+                      have hStep2 : (removeEdge F u m1 ep1).adj u m2 ep2 := by
+                        refine ⟨hAdj2, fun hs => ?_⟩
+                        rcases hs.2 with ⟨_, hM2M1⟩ | ⟨hUM1, _⟩
+                        · exact hm hM2M1.symm
+                        · exact hUneqM1 hUM1
+                      have hLoop : Path (removeEdge F u m1 ep1) u m1 :=
+                        Path.cons hStep2 (Path.trans p2 (Path.symm p1))
+                      exact hAc u m1 ep1 hAdj1 hLoop
+                  subst hEqM
+                  have hEqEp : ep1 = ep2 := hUniq u m1 ep1 ep2 hAdj1 hAdj2
+                  subst hEqEp
+                  have hRestEq : rest1 = rest2 := ih rest2 hNDRest1 hNDRest2
+                  subst hRestEq
+                  rfl
+
+/-- Concrete equality proof term language matching DRed-CC v2's `ProofDAG` & Lean emitter. -/
+inductive ProofStep (Term : Type u) where
+  | refl (a : Term) : ProofStep Term
+  | axiomEdge (a b : Term) (epoch : Nat) : ProofStep Term
+  | symm (p : ProofStep Term) : ProofStep Term
+  | trans (p q : ProofStep Term) : ProofStep Term
+  | congr1 (op : Nat) (a b : Term) (child : ProofStep Term) : ProofStep Term
+  | congr2 (op : Nat) (a1 a2 b1 b2 : Term) (c1 c2 : ProofStep Term) : ProofStep Term
+
+/-- Zero-ghost active-epoch audit: EVERY leaf axiom edge in `p` has `t < epoch`
+    (strictly survives deletion up to epoch `t`, never citing a retracted edge). -/
+def ProofStep.AllActive {Term : Type u} (t : Nat) : ProofStep Term → Prop
+  | .refl _ => True
+  | .axiomEdge _ _ ep => t < ep
+  | .symm p => p.AllActive t
+  | .trans p q => p.AllActive t ∧ q.AllActive t
+  | .congr1 _ _ _ c => c.AllActive t
+  | .congr2 _ _ _ _ _ c1 c2 => c1.AllActive t ∧ c2.AllActive t
+
+/-- Structural validity of a `ProofStep` against an edge relation `Hyps` and unary/binary term constructors. -/
+def ProofStep.Valid {Term : Type u}
+    (Hyps : Term → Term → Nat → Prop)
+    (app1 : Nat → Term → Term)
+    (app2 : Nat → Term → Term → Term) :
+    ProofStep Term → Term → Term → Prop
+  | .refl a, l, r => l = a ∧ r = a
+  | .axiomEdge a b ep, l, r => l = a ∧ r = b ∧ Hyps a b ep
+  | .symm p, l, r => p.Valid Hyps app1 app2 r l
+  | .trans p q, l, r => ∃ m, p.Valid Hyps app1 app2 l m ∧ q.Valid Hyps app1 app2 m r
+  | .congr1 op a b c, l, r => l = app1 op a ∧ r = app1 op b ∧ c.Valid Hyps app1 app2 a b
+  | .congr2 op a1 a2 b1 b2 c1 c2, l, r =>
+      l = app2 op a1 a2 ∧ r = app2 op b1 b2 ∧
+      c1.Valid Hyps app1 app2 a1 b1 ∧ c2.Valid Hyps app1 app2 a2 b2
+
+/--
+  Theorem T4b (`proofStep_eval_sound`):
+  Equality Interpreter Soundness: for ANY semantic carrier `α`, term interpreter `eval : Term → α`,
+  and constructor interpretations `f1`, `f2`, if every **active** (`t < ep`) hypothesis holds in the
+  model (`∀ a b ep, t < ep → Hyps a b ep → eval a = eval b`) — WITHOUT assuming ANY retracted edge
+  with `ep ≤ t` — then every valid active proof `p` (`p.AllActive t`) soundly proves `eval lhs = eval rhs`.
+-/
+theorem proofStep_eval_sound {Term : Type u} {α : Type v}
+    (Hyps : Term → Term → Nat → Prop)
+    (app1 : Nat → Term → Term)
+    (app2 : Nat → Term → Term → Term)
+    (eval : Term → α)
+    (f1 : Nat → α → α)
+    (f2 : Nat → α → α → α)
+    (hApp1 : ∀ op x, eval (app1 op x) = f1 op (eval x))
+    (hApp2 : ∀ op x y, eval (app2 op x y) = f2 op (eval x) (eval y))
+    (t : Nat)
+    (hActiveSound : ∀ a b ep, t < ep → Hyps a b ep → eval a = eval b) :
+    ∀ (p : ProofStep Term) (lhs rhs : Term),
+      p.Valid Hyps app1 app2 lhs rhs →
+      p.AllActive t →
+      eval lhs = eval rhs := by
+  intro p
+  induction p with
+  | refl a =>
+      intro lhs rhs hVal _
+      rcases hVal with ⟨rfl, rfl⟩
+      rfl
+  | axiomEdge a b ep =>
+      intro lhs rhs hVal hAct
+      rcases hVal with ⟨rfl, rfl, hHyp⟩
+      exact hActiveSound _ _ ep hAct hHyp
+  | symm p ih =>
+      intro lhs rhs hVal hAct
+      exact Eq.symm (ih rhs lhs hVal hAct)
+  | trans p q ihp ihq =>
+      intro lhs rhs hVal hAct
+      rcases hVal with ⟨m, hVp, hVq⟩
+      exact Eq.trans (ihp lhs m hVp hAct.1) (ihq m rhs hVq hAct.2)
+  | congr1 op a b c ih =>
+      intro lhs rhs hVal hAct
+      rcases hVal with ⟨rfl, rfl, hVc⟩
+      rw [hApp1 op a, hApp1 op b]
+      exact congrArg (f1 op) (ih a b hVc hAct)
+  | congr2 op a1 a2 b1 b2 c1 c2 ih1 ih2 =>
+      intro lhs rhs hVal hAct
+      rcases hVal with ⟨rfl, rfl, hV1, hV2⟩
+      rw [hApp2 op a1 a2, hApp2 op b1 b2]
+      exact congr (congrArg (f2 op) (ih1 a1 b1 hV1 hAct.1)) (ih2 a2 b2 hV2 hAct.2)
+
+/-- Compile a surviving forest walk directly into a concrete `ProofStep` chain. -/
+def walkToProof {Term : Type u} {F : WGraph Term} {t : Nat} :
+    {u v : Term} → WalkAbove F t u v → ProofStep Term
+  | _, _, .nil u => .refl u
+  | _, _, .cons (u := u) (v := v) (ep := ep) _ _ rest =>
+      .trans (.axiomEdge u v ep) (walkToProof rest)
+
+theorem walkToProof_allActive {Term : Type u} {F : WGraph Term} {t : Nat}
+    {u v : Term} (w : WalkAbove F t u v) :
+    (walkToProof w).AllActive t := by
+  induction w with
+  | nil _ => trivial
+  | cons _ hGt _ ih => exact ⟨hGt, ih⟩
+
+theorem walkToProof_valid {Term : Type u} {F : WGraph Term} {t : Nat}
+    (app1 : Nat → Term → Term) (app2 : Nat → Term → Term → Term)
+    {u v : Term} (w : WalkAbove F t u v) :
+    (walkToProof w).Valid F.adj app1 app2 u v := by
+  induction w with
+  | nil _ => exact ⟨rfl, rfl⟩
+  | @cons a b z ep hAdj _ rest ih =>
+      exact ⟨b, ⟨rfl, rfl, hAdj⟩, ih⟩
+
+/--
+  Theorem T4c (`extract_surviving_forest_proof`):
+  End-to-end Decremental Proof Extraction & Soundness Theorem:
+  Given an acyclic spanning forest `F` with unique edge epochs and any surviving walk
+  `w : WalkAbove F t u v` after deleting all edges with `epoch ≤ t`, `eraseLoops w` produces
+  the UNIQUE cycle-free (`NoDup`) forest path `sp` between `u` and `v`, every edge on `sp` is
+  active (`t < ep`), and `walkToProof sp` soundly derives `eval u = eval v` from ONLY active
+  (`t < ep`) forest hypotheses (zero retracted/ghost edges).
+-/
+theorem extract_surviving_forest_proof {Term : Type u} {α : Type v} [DecidableEq Term]
+    (F : WGraph Term) (t : Nat)
+    (hAc : Acyclic F) (hUniq : UniqueEdgeEpoch F)
+    (app1 : Nat → Term → Term) (app2 : Nat → Term → Term → Term)
+    (eval : Term → α) (f1 : Nat → α → α) (f2 : Nat → α → α → α)
+    (hApp1 : ∀ op x, eval (app1 op x) = f1 op (eval x))
+    (hApp2 : ∀ op x y, eval (app2 op x y) = f2 op (eval x) (eval y))
+    (hActiveSound : ∀ a b ep, t < ep → F.adj a b ep → eval a = eval b)
+    {u v : Term} (w : WalkAbove F t u v) :
+    let sp := (eraseLoops w).1
+    NoDup sp.vertices ∧
+    (∀ sp' : WalkAbove F t u v, NoDup sp'.vertices → sp' = sp) ∧
+    (∀ e, e ∈ sp.edges → F.adj e.1 e.2.1 e.2.2 ∧ t < e.2.2) ∧
+    (walkToProof sp).AllActive t ∧
+    eval u = eval v := by
+  intro sp
+  have hND : NoDup sp.vertices := (eraseLoops w).2
+  refine ⟨hND, ?_, WalkAbove.all_edges_active sp, walkToProof_allActive sp, ?_⟩
+  · intro sp' hND'
+    exact forest_simple_walk_unique F t hAc hUniq sp' sp hND' hND
+  · exact proofStep_eval_sound F.adj app1 app2 eval f1 f2 hApp1 hApp2 t hActiveSound
+      (walkToProof sp) u v (walkToProof_valid app1 app2 sp) (walkToProof_allActive sp)
+
+end DecrementalEgglog
+
+-- =============================================================================
+-- Axiom Audit: verify ZERO `sorryAx` and ZERO custom/classical axioms!
+-- =============================================================================
+#print axioms DecrementalEgglog.well_founded_no_ghosts
+#print axioms DecrementalEgglog.msf_survival_bottleneck_iff
+#print axioms DecrementalEgglog.msf_rank_bottleneck_iff
+#print axioms DecrementalEgglog.relink_preserves_acyclic
+#print axioms DecrementalEgglog.msf_relink_preserves_max_msf
+#print axioms DecrementalEgglog.msf_relink_preserves_min_msf
+#print axioms DecrementalEgglog.dred_cc_sandwich
+#print axioms DecrementalEgglog.decremental_exactness_pointwise
+#print axioms DecrementalEgglog.forest_simple_walk_unique
+#print axioms DecrementalEgglog.proofStep_eval_sound
+#print axioms DecrementalEgglog.extract_surviving_forest_proof
