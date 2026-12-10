@@ -1,0 +1,14 @@
+*.exe
+*.test
+*.out
+*.prof
+*.olean
+*.ilean
+*.aux
+*.log
+*.pdf
+*.synctex.gz
+.DS_Store
+__pycache__/
+*.pyc
+.pytest_cache/
