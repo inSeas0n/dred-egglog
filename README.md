@@ -5,7 +5,7 @@ A zero-dependency Go implementation of **Proof-Carrying Decremental Egglog (DRed
 ## Highlights
 
 - **Zero External Go Dependencies**: Pure Go standard library (`go.mod` has zero `require` entries).
-- **Zero-Ghost Decremental Proof Extraction (`ExplainDAG`)**: Every edge in the Rank-MSF stores full provenance (`EdgeID`, `Kind`, `RuleName`, `AxiomID`, `Epoch`, endpoints, operator, congruence children). After arbitrary out-of-order retractions (`Retract` / `DeleteFile` / `ApplyFileEdits`), `ExplainDAG(a, b)` extracts a minimal, cycle-free, topologically sorted witness DAG using strictly surviving edges (with recursive rank-bounded congruence and rule-premise expansion), returning `ErrDisconnected` when disconnected.
+- **Zero-Ghost Decremental Proof Extraction (`ExplainDAG`)**: Every edge in the Rank-MSF stores full provenance (`EdgeID`, `Kind`, `RuleName`, `AxiomID`, `Epoch`, endpoints, operator, congruence children). After arbitrary out-of-order retractions (`Retract` / `DeleteFile` / `ApplyFileEdits`), `ExplainDAG(a, b)` extracts a minimal, cycle-free, topologically sorted witness DAG using strictly surviving edges (with recursive rank-bounded congruence and rule-premise expansion), returning `ErrInactiveTerm` for inactive/unknown terms and `ErrDisconnected` when disconnected.
 - **Pure `Init`-Only Lean 4.36.0 Proof Emission (`EmitLeanProof`)**: Compiles any extracted `ProofDAG` into a standalone term-mode Lean 4.36.0 certificate (zero Mathlib, zero tactics, zero `sorry`, `#print axioms` clean: `does not depend on any axioms`) over explicit surviving axiom hypotheses via `Eq.refl`, `Eq.symm`, `Eq.trans`, `congrArg`, and `congr`.
 - **Kernel-Checked Formalization (`formal/`)**:
   - `formal/DecrementalEgglog.lean`: 11 theorems covering **T1** (Well-Founded No-Ghosts), **T2** (Rank-MSF Bottleneck Optimality, Cycle Property, and Cut Re-Linking Preservation), **T3** (Knaster-Tarski DRed-CC Sandwich), and **T4** (Decremental Proof-Path Uniqueness and Active-Hypothesis Interpreter Soundness) — all verified in pure `Init`-only Lean 4.36.0 with **literally zero axioms** (`does not depend on any axioms`).
@@ -17,13 +17,14 @@ A zero-dependency Go implementation of **Proof-Carrying Decremental Egglog (DRed
 | Path | Description |
 | :--- | :--- |
 | `types.go` | Core IDs, `Rule`, `FileSnapshot`, `EdgeProvenance`, `ProofStep`, `ProofDAG` |
-| `connectivity.go` | Adaptive Two-Tier Rank-MSF connectivity manager with per-edge provenance |
-| `tierl_lct.go`, `tierl_ett.go` | Tier-L Link-Cut Tree (path max-rank + path extraction) & Euler-Tour Tree |
-| `engine.go` | Rank-stratified WF-DRed-CC saturation, DLL congruence buckets, `Explain`, `Retract` |
+| `connectivity.go` | Adaptive Two-Tier Rank-MSF connectivity manager (Tier-S stamped BFS + Tier-L promotion/demotion) with per-edge provenance |
+| `tierl_lct.go` | Tier-L Sleator-Tarjan Link-Cut Tree (`lctNode`, `lctPathEdges`) and Treap Euler-Tour Tree (`ettNode`, `ComponentHeader`) |
+| `buckets.go` | Doubly-linked canonical signature buckets for O(1) congruence lookup and removal |
+| `engine.go` | Rank-stratified WF-DRed-CC saturation, `Explain`, `Retract`, `DeleteFile`, `IsEdgeAlive`, `SurvivingBaseAxioms` |
 | `proof.go` | `ExplainDAG`, rank-bounded congruence/rule expansion, `VerifyStructure`, `ValidateProofDAG` |
 | `lean_emit.go` | Pure `Init`-only Lean 4.36.0 emitter (`EmitLeanProof`), `FindLeanBinary`, `VerifyLeanProof` |
-| `proof_explain_test.go` | Diamond retractions, Lean mutation negative controls, CE-1a/1b, Tier-L swaps, differential oracle, fuzz & benchmarks |
-| `egglog_test.go`, `tierl_test.go`, `oracle_test.go`, `bench_test.go` | Quotient-isomorphism differential oracle, 10k-step metamorphic fuzzer, Tier-L stress & 5-regime benchmarks |
+| `proof_explain_test.go` | Diamond retractions, Lean mutation negative controls, CE-1a/1b, Tier-L swaps, differential oracle, fuzz & proof benchmarks |
+| `adversarial_test.go`, `egglog_regression_test.go`, `fuzz_test.go`, `oracle_test.go`, `bench_test.go` | Adversarial CE regressions, quotient-isomorphism differential oracle, 10k-step metamorphic fuzzer & 5-regime benchmarks |
 | `formal/DecrementalEgglog.lean` | Pure `Init`-only Lean 4.36.0 formalization of Theorems T1, T2, T3, T4 (11 theorems, zero axioms) |
 | `formal/neg_*.lean` | 3 paired failing negative controls (`neg_retracted_edge`, `neg_non_msf_cycle`, `neg_ghost_cycle_rank`) |
 | `formal/z3_proof_dred_cc.py` | Z3 verification suite (5 `UNSAT` theorems + 5 `SAT` counterexamples) |
