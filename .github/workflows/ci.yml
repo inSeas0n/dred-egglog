@@ -1,0 +1,75 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check LF line endings, whitespace, and SHA256SUMS.txt
+        run: |
+          git diff --check
+          python3 - <<'PY'
+          import pathlib, subprocess, sys
+          files = subprocess.check_output(["git", "ls-files"]).decode("utf-8").splitlines()
+          bad = [f for f in files if b"\r" in pathlib.Path(f).read_bytes()]
+          if bad:
+              print("CRLF detected in tracked files:", bad, file=sys.stderr)
+              sys.exit(1)
+          print(f"Verified LF endings across {len(files)} tracked files.")
+          PY
+          sha256sum -c SHA256SUMS.txt
+
+      - name: Install Lean 4.36.0 via elan
+        run: |
+          curl -sSf https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain leanprover/lean4:v4.36.0
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+
+      - name: Kernel-check Lean 4.36.0 theorems (zero axioms) and negative controls
+        run: |
+          lean --version
+          out="$(lean -D warningAsError=true -D warn.sorry=true formal/DecrementalEgglog.lean 2>&1)"
+          printf '%s\n' "$out"
+          axiom_lines="$(printf '%s\n' "$out" | grep -c 'does not depend on any axioms')"
+          echo "Zero-axiom theorems verified: $axiom_lines"
+          test "$axiom_lines" -eq 11
+          if printf '%s\n' "$out" | grep -q 'depends on axioms:'; then
+            echo "ERROR: unexpected axiom dependency detected"
+            exit 1
+          fi
+          for neg in formal/neg_retracted_edge.lean formal/neg_non_msf_cycle.lean formal/neg_ghost_cycle_rank.lean; do
+            if lean "$neg"; then
+              echo "ERROR: negative control $neg unexpectedly passed typechecking"
+              exit 1
+            else
+              echo "OK: negative control $neg failed typechecking as expected"
+            fi
+          done
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Run Go vet and race-enabled test suite (with live Lean 4.36.0 emitter checks)
+        run: |
+          go version
+          go vet ./...
+          go test -race -count=1 ./...
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Run Z3 formal verification and counterexample suite
+        run: |
+          python3 -m pip install --upgrade pip z3-solver
+          python3 formal/z3_proof_dred_cc.py

@@ -1,0 +1,45 @@
+{
+  "@context": "https://w3id.org/codemeta/3.0",
+  "@type": "SoftwareSourceCode",
+  "name": "dred-egglog",
+  "description": "Zero-dependency Go library for Proof-Carrying Decremental Egglog (DRed-CC v2) featuring adaptive two-tier Rank-MSF dynamic connectivity (Tier-S array forest + Tier-L Link-Cut Trees and Euler-Tour Trees), rank-stratified well-founded DRed-CC over congruence closure and lattices, zero-ghost proof DAG extraction (ExplainDAG), pure Init-only Lean 4.36.0 certificate emission (EmitLeanProof), 11 zero-axiom Lean 4.36.0 theorems with 3 failing negative controls, and a Z3 verification/counterexample suite.",
+  "version": "1.0.0",
+  "datePublished": "2026-12-11",
+  "license": [
+    "https://spdx.org/licenses/MIT",
+    "https://spdx.org/licenses/CC-BY-4.0"
+  ],
+  "codeRepository": "https://github.com/inSeas0n/dred-egglog",
+  "url": "https://github.com/inSeas0n/dred-egglog",
+  "author": [
+    {
+      "@type": "Person",
+      "@id": "https://orcid.org/0009-0007-1081-324X",
+      "givenName": "Jordan D.",
+      "familyName": "Endres",
+      "email": "jdendres93@gmail.com",
+      "url": "https://jordanendres.com"
+    }
+  ],
+  "programmingLanguage": [
+    "Go",
+    "Lean 4",
+    "Python",
+    "LaTeX"
+  ],
+  "keywords": [
+    "egglog",
+    "e-graphs",
+    "equality-saturation",
+    "congruence-closure",
+    "decremental-algorithms",
+    "delete-and-rederive",
+    "link-cut-trees",
+    "euler-tour-trees",
+    "minimum-spanning-forest",
+    "proof-carrying-code",
+    "lean4",
+    "z3",
+    "golang"
+  ]
+}

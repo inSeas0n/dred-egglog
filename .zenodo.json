@@ -1,0 +1,40 @@
+{
+  "title": "Proof-Carrying Decremental Egglog (DRed-CC v2): Well-Founded Rank-MSF Connectivity, Zero-Ghost Proof Extraction, and Pure Init-Only Lean 4 Certificate Emission",
+  "description": "Zero-dependency Go implementation and formal verification suite for Proof-Carrying Decremental Egglog (DRed-CC v2). Combines adaptive two-tier Minimum-Rank Spanning Forest (Rank-MSF) dynamic connectivity (Tier-S array-backed forest plus Tier-L Sleator-Tarjan Link-Cut Trees and Treap Euler-Tour Trees) with per-edge provenance, rank-stratified well-founded Delete-and-Rederive (WF-DRed-CC) over congruence closure, Datalog relations, and bounded lattices, zero-ghost decremental proof DAG extraction (Explain / ExplainDAG), and standalone pure Init-only Lean 4.36.0 proof certificate emission (EmitLeanProof). Includes 11 kernel-checked pure Init-only Lean 4.36.0 theorems (T1 Well-Founded No-Ghosts, T2a-e Rank-MSF Bottleneck Optimality and Cut Re-Linking Preservation, T3 Knaster-Tarski DRed-CC Sandwich Exactness, and T4a-c Decremental Proof-Path Uniqueness and Equality-Interpreter Soundness) verified with literally zero axioms (#print axioms clean), paired with 3 failing negative .lean controls and a Z3 verification suite (5 UNSAT theorems including Skolem termRank T5 plus 5 explicit SAT counterexamples CE-1a, CE-1b, CE-1d, CE-4c, CE-Skolem). AI assistance disclosure: Gemini 4 Neon xHigh assisted with implementation scaffolding, formalization structuring, and manuscript drafting; all mathematics, proofs, verification suites, and empirical benchmarks remain human-verified. Hybrid licensing: MIT (Go library, tests, Lean 4 and Z3 formal artifacts) and CC-BY-4.0 (paper/ manuscript).",
+  "upload_type": "software",
+  "access_right": "open",
+  "license": "MIT",
+  "creators": [
+    {
+      "name": "Endres, Jordan D.",
+      "orcid": "0009-0007-1081-324X"
+    }
+  ],
+  "keywords": [
+    "egglog",
+    "e-graphs",
+    "equality saturation",
+    "congruence closure",
+    "decremental dynamic connectivity",
+    "delete and rederive",
+    "link-cut trees",
+    "euler-tour trees",
+    "minimum spanning forest",
+    "proof-carrying code",
+    "Lean 4",
+    "Z3",
+    "Go"
+  ],
+  "related_identifiers": [
+    {
+      "identifier": "https://github.com/inSeas0n/dred-egglog",
+      "relation": "isSupplementTo",
+      "scheme": "url"
+    },
+    {
+      "identifier": "https://jordanendres.com",
+      "relation": "isDocumentedBy",
+      "scheme": "url"
+    }
+  ]
+}

@@ -1,0 +1,31 @@
+cff-version: 1.2.0
+message: "If you use this software, Lean 4 / Z3 formalizations, or technical manuscript, please cite this repository. Source code, tests, and formal proof artifacts are MIT-licensed; the technical manuscript in paper/ is CC-BY-4.0."
+title: "Proof-Carrying Decremental Egglog (DRed-CC v2): Well-Founded Rank-MSF Connectivity, Zero-Ghost Proof Extraction, and Pure Init-Only Lean 4 Certificate Emission"
+type: software
+version: "1.0.0"
+date-released: "2026-12-11"
+license:
+  - MIT
+  - CC-BY-4.0
+repository-code: "https://github.com/inSeas0n/dred-egglog"
+url: "https://github.com/inSeas0n/dred-egglog"
+authors:
+  - family-names: "Endres"
+    given-names: "Jordan D."
+    email: "jdendres93@gmail.com"
+    website: "https://jordanendres.com"
+    orcid: "https://orcid.org/0009-0007-1081-324X"
+keywords:
+  - egglog
+  - e-graphs
+  - equality-saturation
+  - congruence-closure
+  - decremental-algorithms
+  - delete-and-rederive
+  - link-cut-trees
+  - euler-tour-trees
+  - minimum-spanning-forest
+  - proof-carrying-code
+  - lean4
+  - z3
+  - golang
