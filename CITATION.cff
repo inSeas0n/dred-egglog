@@ -4,6 +4,7 @@ title: "Proof-Carrying Decremental Egglog (DRed-CC v2): Well-Founded Rank-MSF Co
 type: software
 version: "1.0.0"
 date-released: "2026-12-11"
+doi: "10.5281/zenodo.25168015"
 license:
   - MIT
   - CC-BY-4.0

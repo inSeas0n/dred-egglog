@@ -9,6 +9,7 @@
     "https://spdx.org/licenses/MIT",
     "https://spdx.org/licenses/CC-BY-4.0"
   ],
+  "identifier": "https://doi.org/10.5281/zenodo.25168015",
   "codeRepository": "https://github.com/inSeas0n/dred-egglog",
   "url": "https://github.com/inSeas0n/dred-egglog",
   "author": [

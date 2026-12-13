@@ -1,4 +1,6 @@
 <p align="center">
+  <a href="https://doi.org/10.5281/zenodo.25168015"><img src="https://zenodo.org/badge/DOI/10.5281/zenodo.25168015.svg" alt="Zenodo DOI v1.0.0"></a>
+  <a href="https://doi.org/10.5281/zenodo.25168014"><img src="https://img.shields.io/badge/Zenodo%20Concept-10.5281%2Fzenodo.25168014-blue?style=flat-square" alt="Zenodo Concept DOI"></a>
   <a href="https://github.com/inSeas0n/dred-egglog/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/inSeas0n/dred-egglog/ci.yml?branch=main&style=flat-square&label=CI" alt="CI Status"></a>
   <a href="https://orcid.org/0009-0007-1081-324X"><img src="https://img.shields.io/badge/ORCID-0009--0007--1081--324X-a6ce39?style=flat-square&logo=orcid&logoColor=white" alt="ORCID"></a>
   <a href="https://jordanendres.com"><img src="https://img.shields.io/badge/Author-jordanendres.com-7472fe?style=flat-square" alt="Author Site"></a>
@@ -152,6 +154,8 @@ go test -p 2 -run=^$ -bench='BenchmarkDecEgglog_1|BenchmarkDecEgglog_2|Benchmark
 ## Author & AI Assistance Disclosure
 
 **Jordan D. Endres** — Independent Researcher ([https://jordanendres.com](https://jordanendres.com), [jdendres93@gmail.com](mailto:jdendres93@gmail.com), ORCID [`0009-0007-1081-324X`](https://orcid.org/0009-0007-1081-324X)).
+
+- **Permanent Archival DOI (`v1.0.0`):** [`10.5281/zenodo.25168015`](https://doi.org/10.5281/zenodo.25168015) (Concept DOI: [`10.5281/zenodo.25168014`](https://doi.org/10.5281/zenodo.25168014); see [`CITATION.cff`](CITATION.cff)).
 
 *AI Assistance Disclosure:* This work made use of **Gemini 4 Neon xHigh** AI assistance for Go implementation scaffolding, Lean 4 proof structuring, Z3 harness authoring, and manuscript preparation. All mathematical theorems, formal proofs, verification suites, and empirical benchmarks remain human-verified: all 11 theorems in `formal/DecrementalEgglog.lean` are kernel-checked in pure `Init`-only Lean 4.36.0 with zero axioms, all 3 negative controls fail typechecking as expected, all 10 Z3 checks pass, and the full Go unit, differential oracle, fuzzing, and live Lean emitter test suite passes deterministically.
 
