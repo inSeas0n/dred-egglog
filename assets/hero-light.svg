@@ -1,0 +1,89 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 240" width="1200" height="240" role="img" aria-labelledby="dred-hero-light-t dred-hero-light-d">
+  <title id="dred-hero-light-t">DRed-CC v2: Proof-Carrying Decremental Egglog</title>
+  <desc id="dred-hero-light-d">Adaptive Rank-MSF Connectivity (Tier-S + Tier-L LCT/ETT) · Zero-Ghost ExplainDAG · Pure Init Lean 4 Emitter</desc>
+  <defs>
+    <linearGradient id="dred-hero-light-crown" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#3085FF"/>
+      <stop offset="20%" stop-color="#81A2FD"/>
+      <stop offset="44%" stop-color="#FE53A0"/>
+      <stop offset="58%" stop-color="#FC413F"/>
+      <stop offset="76%" stop-color="#FDC701"/>
+      <stop offset="90%" stop-color="#01AD57"/>
+      <stop offset="100%" stop-color="#3CC5E9"/>
+    </linearGradient>
+    <clipPath id="dred-hero-light-card-clip">
+      <rect x="8" y="8" width="1184" height="224" rx="18"/>
+    </clipPath>
+    <radialGradient id="dred-hero-light-glow" cx="50%" cy="0%" r="72%">
+      <stop offset="0%" stop-color="#01AD57" stop-opacity="0.11"/>
+      <stop offset="65%" stop-color="#01AD57" stop-opacity="0.02"/>
+      <stop offset="100%" stop-color="#01AD57" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="dred-hero-light-emb-bg" cx="38%" cy="32%" r="72%">
+      <stop offset="0%" stop-color="#17243B"/>
+      <stop offset="58%" stop-color="#0D1624"/>
+      <stop offset="100%" stop-color="#070B12"/>
+    </radialGradient>
+  </defs>
+  <rect x="8" y="8" width="1184" height="224" rx="18" fill="#FFFFFF" stroke="#E3E7EE" stroke-width="1.2"/>
+  <g clip-path="url(#dred-hero-light-card-clip)">
+    <rect x="8" y="8" width="1184" height="224" fill="url(#dred-hero-light-glow)"/>
+    <rect x="8" y="8" width="1184" height="4" fill="url(#dred-hero-light-crown)"/>
+  </g>
+  <g>
+    <circle cx="104.0" cy="122.0" r="68.0" fill="url(#dred-hero-light-emb-bg)" stroke="#2E4E80" stroke-width="2.5"/>
+    <line x1="71.4" y1="119.3" x2="136.6" y2="119.3" stroke="#FF595E" stroke-width="2" stroke-dasharray="4 3" opacity="0.88"/>
+    <line x1="104.0" y1="85.3" x2="71.4" y2="119.3" stroke="#1CD173" stroke-width="2.6" stroke-linecap="round"/>
+    <line x1="104.0" y1="85.3" x2="136.6" y2="119.3" stroke="#1CD173" stroke-width="2.6" stroke-linecap="round"/>
+    <line x1="71.4" y1="119.3" x2="80.9" y2="154.6" stroke="#4C96FF" stroke-width="2.1" stroke-linecap="round"/>
+    <line x1="136.6" y1="119.3" x2="127.1" y2="154.6" stroke="#8D8BFF" stroke-width="2.1" stroke-linecap="round"/>
+    <circle cx="104.0" cy="85.3" r="12" fill="#1CD173" fill-opacity="0.22"/>
+    <circle cx="104.0" cy="85.3" r="7.2" fill="#1CD173" stroke="#FFFFFF" stroke-width="2"/>
+    <circle cx="71.4" cy="119.3" r="6.2" fill="#4C96FF" stroke="#E0EEFF" stroke-width="1.6"/>
+    <circle cx="136.6" cy="119.3" r="6.2" fill="#8D8BFF" stroke="#ECEBFF" stroke-width="1.6"/>
+    <circle cx="80.9" cy="154.6" r="5.0" fill="#FFD22E" stroke="#FFF4C2" stroke-width="1.3"/>
+    <circle cx="127.1" cy="154.6" r="5.0" fill="#38C9AA" stroke="#D8FFF4" stroke-width="1.3"/>
+  </g>
+  <g transform="translate(214.0,42.0)">
+    <path d="M 0 -6.5 A 6.5 6.5 0 0 1 6.5 0" fill="none" stroke="#4285F4" stroke-width="2.7"/>
+    <path d="M 6.5 0 A 6.5 6.5 0 0 1 0 6.5" fill="none" stroke="#EA4335" stroke-width="2.7"/>
+    <path d="M 0 6.5 A 6.5 6.5 0 0 1 -6.5 0" fill="none" stroke="#FBBC04" stroke-width="2.7"/>
+    <path d="M -6.5 0 A 6.5 6.5 0 0 1 0 -6.5" fill="none" stroke="#34A853" stroke-width="2.7"/>
+    <circle cx="0" cy="0" r="3.0" fill="#FFFFFF"/>
+  </g>
+  <text x="230" y="46.5" font-family="'Roboto Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11.2" font-weight="700" letter-spacing="0.95" fill="#0A7740">ZERO-DEP GO ENGINE · PURE INIT LEAN 4.36.0 · v1.0.0 · MIT / CC-BY-4.0</text>
+  <text x="204" y="88" font-family="'Google Sans', 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif" font-size="30" font-weight="800" letter-spacing="-0.5" fill="#181A1D">DRed-CC v2: Proof-Carrying Decremental Egglog</text>
+  <text x="204" y="116" font-family="'Google Sans', 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif" font-size="14" fill="#3B4048">Adaptive Rank-MSF Connectivity (Tier-S + Tier-L LCT/ETT) · Zero-Ghost ExplainDAG · Pure Init Lean 4 Emitter</text>
+  <g transform="translate(204.0,152.0)">
+    <rect x="0" y="0" width="232.0" height="56.0" rx="12" fill="#F3F5F8" stroke="#E3E7EE" stroke-width="1"/>
+    <rect x="0" y="0" width="4" height="56.0" rx="2" fill="#01AD57" opacity="0.9"/>
+    <circle cx="17" cy="19" r="4" fill="#01AD57"/>
+    <text x="28" y="23.5" font-family="'Google Sans', 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif" font-size="14.5" font-weight="700" fill="#181A1D">5,250.7× Faster</text>
+    <text x="14" y="42" font-family="'Roboto Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11.2" fill="#0A7740">1,500-file edit: 3.64 us</text>
+    <rect x="0" y="0" width="232.0" height="56.0" rx="12" fill="none" stroke="#9CE3C8" stroke-width="0.6" opacity="0.55"/>
+  </g>
+  <g transform="translate(450.0,152.0)">
+    <rect x="0" y="0" width="232.0" height="56.0" rx="12" fill="#F3F5F8" stroke="#E3E7EE" stroke-width="1"/>
+    <rect x="0" y="0" width="4" height="56.0" rx="2" fill="#7472FE" opacity="0.9"/>
+    <circle cx="17" cy="19" r="4" fill="#7472FE"/>
+    <text x="28" y="23.5" font-family="'Google Sans', 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif" font-size="14.5" font-weight="700" fill="#181A1D">11 Lean 4 Thms</text>
+    <text x="14" y="42" font-family="'Roboto Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11.2" fill="#4D48D6">0 axioms · 0 sorry · 3 Neg</text>
+    <rect x="0" y="0" width="232.0" height="56.0" rx="12" fill="none" stroke="#C7C6FF" stroke-width="0.6" opacity="0.55"/>
+  </g>
+  <g transform="translate(696.0,152.0)">
+    <rect x="0" y="0" width="232.0" height="56.0" rx="12" fill="#F3F5F8" stroke="#E3E7EE" stroke-width="1"/>
+    <rect x="0" y="0" width="4" height="56.0" rx="2" fill="#3085FF" opacity="0.9"/>
+    <circle cx="17" cy="19" r="4" fill="#3085FF"/>
+    <text x="28" y="23.5" font-family="'Google Sans', 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif" font-size="14.5" font-weight="700" fill="#181A1D">5 UNSAT + 5 CEs</text>
+    <text x="14" y="42" font-family="'Roboto Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11.2" fill="#1557C9">Z3 5.4.1 + Skolem T5</text>
+    <rect x="0" y="0" width="232.0" height="56.0" rx="12" fill="none" stroke="#B8D4FF" stroke-width="0.6" opacity="0.55"/>
+  </g>
+  <g transform="translate(942.0,152.0)">
+    <rect x="0" y="0" width="232.0" height="56.0" rx="12" fill="#F3F5F8" stroke="#E3E7EE" stroke-width="1"/>
+    <rect x="0" y="0" width="4" height="56.0" rx="2" fill="#E5A000" opacity="0.9"/>
+    <circle cx="17" cy="19" r="4" fill="#E5A000"/>
+    <text x="28" y="23.5" font-family="'Google Sans', 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif" font-size="14.5" font-weight="700" fill="#181A1D">0 Go Deps</text>
+    <text x="14" y="42" font-family="'Roboto Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11.2" fill="#945200">Pure stdlib · Tier-L LCT/ETT</text>
+    <rect x="0" y="0" width="232.0" height="56.0" rx="12" fill="none" stroke="#FCDFA0" stroke-width="0.6" opacity="0.55"/>
+  </g>
+</svg>

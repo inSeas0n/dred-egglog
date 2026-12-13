@@ -1,0 +1,117 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 360" width="1200" height="360" role="img" aria-labelledby="dred-arch-light-t dred-arch-light-d">
+  <title id="dred-arch-light-t">DRed-CC v2 Decremental Egglog Architecture and Benchmarks</title>
+  <desc id="dred-arch-light-d">Shows the Proof-Carrying Decremental Egglog pipeline from out-of-order retraction through adaptive two-tier Rank-MSF connectivity, zero-ghost ExplainDAG extraction, and pure Init-only Lean 4.36.0 certificate emission alongside measured Go 1.27.4 speedups up to 5,250.7x.</desc>
+  <defs>
+    <linearGradient id="dred-arch-light-crown" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#3085FF"/>
+      <stop offset="20%" stop-color="#81A2FD"/>
+      <stop offset="44%" stop-color="#FE53A0"/>
+      <stop offset="58%" stop-color="#FC413F"/>
+      <stop offset="76%" stop-color="#FDC701"/>
+      <stop offset="90%" stop-color="#01AD57"/>
+      <stop offset="100%" stop-color="#3CC5E9"/>
+    </linearGradient>
+    <clipPath id="dred-arch-light-card-clip">
+      <rect x="8" y="8" width="1184" height="344" rx="18"/>
+    </clipPath>
+    <radialGradient id="dred-arch-light-glow" cx="50%" cy="0%" r="72%">
+      <stop offset="0%" stop-color="#01AD57" stop-opacity="0.11"/>
+      <stop offset="65%" stop-color="#01AD57" stop-opacity="0.02"/>
+      <stop offset="100%" stop-color="#01AD57" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect x="8" y="8" width="1184" height="344" rx="18" fill="#FFFFFF" stroke="#E3E7EE" stroke-width="1.2"/>
+  <g clip-path="url(#dred-arch-light-card-clip)">
+    <rect x="8" y="8" width="1184" height="344" fill="url(#dred-arch-light-glow)"/>
+    <rect x="8" y="8" width="1184" height="4" fill="url(#dred-arch-light-crown)"/>
+  </g>
+  <g transform="translate(38.0,36.0)">
+    <path d="M 0 -6.2 A 6.2 6.2 0 0 1 6.2 0" fill="none" stroke="#4285F4" stroke-width="2.6"/>
+    <path d="M 6.2 0 A 6.2 6.2 0 0 1 0 6.2" fill="none" stroke="#EA4335" stroke-width="2.6"/>
+    <path d="M 0 6.2 A 6.2 6.2 0 0 1 -6.2 0" fill="none" stroke="#FBBC04" stroke-width="2.6"/>
+    <path d="M -6.2 0 A 6.2 6.2 0 0 1 0 -6.2" fill="none" stroke="#34A853" stroke-width="2.6"/>
+    <circle cx="0" cy="0" r="2.9" fill="#FFFFFF"/>
+  </g>
+  <text x="53" y="40.5" font-family="'Roboto Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11.2" font-weight="700" letter-spacing="0.9" fill="#0A7740">DRED-CC V2 ARCHITECTURE &amp; SPEEDUPS</text>
+  <text x="1172" y="40.5" text-anchor="end" font-family="'Roboto Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.8" fill="#5C6370">Lean 4.36.0 Init (0 Axioms) · Z3 5.4.1 · Pure Go Stdlib</text>
+  <rect x="28" y="64" width="1144" height="110" rx="14" fill="#F3F5F8" stroke="#B8D4FF" stroke-width="1.1"/>
+  <text x="44" y="86" font-family="'Roboto Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11" font-weight="700" fill="#1557C9">PROOF-CARRYING DECREMENTAL PIPELINE (WF-DRED-CC OVER CONGRUENCE CLOSURE &amp; BOUNDED LATTICES)</text>
+  <g transform="translate(44.0,96.0)">
+    <rect x="0" y="0" width="254.0" height="66.0" rx="11" fill="#FFFFFF" stroke="#FFBCCB" stroke-width="1.2"/>
+    <rect x="0" y="0" width="254.0" height="3.5" rx="2" fill="#FC413F"/>
+    <text x="12" y="23" font-family="'Google Sans', 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="700" fill="#181A1D">Out-of-Order Retraction</text>
+    <text x="12" y="41" font-family="'Roboto Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.2" fill="#C21F36">Retract / DeleteFile</text>
+    <text x="12" y="57" font-family="'Google Sans', 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif" font-size="10.8" fill="#5C6370">Epoch-stamped base &amp; rule edges</text>
+  </g>
+  <g>
+    <line x1="302.0" y1="129.0" x2="324.0" y2="129.0" stroke="#3085FF" stroke-width="2" stroke-linecap="round"/>
+    <path d="M 319.0 124.5 L 326.0 129.0 L 319.0 133.5" fill="none" stroke="#3085FF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+  <g transform="translate(330.0,96.0)">
+    <rect x="0" y="0" width="254.0" height="66.0" rx="11" fill="#FFFFFF" stroke="#B8D4FF" stroke-width="1.2"/>
+    <rect x="0" y="0" width="254.0" height="3.5" rx="2" fill="#3085FF"/>
+    <text x="12" y="23" font-family="'Google Sans', 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="700" fill="#181A1D">Two-Tier Rank-MSF</text>
+    <text x="12" y="41" font-family="'Roboto Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.2" fill="#1557C9">Tier-S Array + Tier-L LCT/ETT</text>
+    <text x="12" y="57" font-family="'Google Sans', 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif" font-size="10.8" fill="#5C6370">Bottleneck-optimal cut re-linking</text>
+  </g>
+  <g>
+    <line x1="588.0" y1="129.0" x2="610.0" y2="129.0" stroke="#3085FF" stroke-width="2" stroke-linecap="round"/>
+    <path d="M 605.0 124.5 L 612.0 129.0 L 605.0 133.5" fill="none" stroke="#3085FF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+  <g transform="translate(616.0,96.0)">
+    <rect x="0" y="0" width="254.0" height="66.0" rx="11" fill="#FFFFFF" stroke="#9CE3C8" stroke-width="1.2"/>
+    <rect x="0" y="0" width="254.0" height="3.5" rx="2" fill="#01AD57"/>
+    <text x="12" y="23" font-family="'Google Sans', 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="700" fill="#181A1D">Zero-Ghost ExplainDAG</text>
+    <text x="12" y="41" font-family="'Roboto Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.2" fill="#0A7740">Minimal Acyclic Witness</text>
+    <text x="12" y="57" font-family="'Google Sans', 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif" font-size="10.8" fill="#5C6370">Surviving edges · rank-bounded</text>
+  </g>
+  <g>
+    <line x1="874.0" y1="129.0" x2="896.0" y2="129.0" stroke="#3085FF" stroke-width="2" stroke-linecap="round"/>
+    <path d="M 891.0 124.5 L 898.0 129.0 L 891.0 133.5" fill="none" stroke="#3085FF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+  <g transform="translate(902.0,96.0)">
+    <rect x="0" y="0" width="254.0" height="66.0" rx="11" fill="#FFFFFF" stroke="#C7C6FF" stroke-width="1.2"/>
+    <rect x="0" y="0" width="254.0" height="3.5" rx="2" fill="#7472FE"/>
+    <text x="12" y="23" font-family="'Google Sans', 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="700" fill="#181A1D">Pure Init Lean 4 Emitter</text>
+    <text x="12" y="41" font-family="'Roboto Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.2" fill="#4D48D6">EmitLeanProof (0 Axioms)</text>
+    <text x="12" y="57" font-family="'Google Sans', 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif" font-size="10.8" fill="#5C6370">11 Lean thms + 3 Neg · 5+5 Z3</text>
+  </g>
+  <rect x="28" y="186" width="1144" height="154" rx="14" fill="#F3F5F8" stroke="#9CE3C8" stroke-width="1.2"/>
+  <text x="44" y="208" font-family="'Roboto Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11" font-weight="700" fill="#0A7740">MEASURED GO 1.27.4 MICROBENCHMARKS (RYZEN 7 9800X3D · WINDOWS/AMD64 · ZERO EXTERNAL GO DEPS)</text>
+  <g transform="translate(44.0,220.0)">
+    <rect x="0" y="0" width="266" height="106" rx="11" fill="#FFFFFF" stroke="#9CE3C8" stroke-width="1.1"/>
+    <text x="14" y="21" font-family="'Google Sans', 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="700" fill="#181A1D">1-File Leaf Edit (1,500 files)</text>
+    <text x="14" y="49" font-family="'Roboto Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="22" font-weight="800" fill="#0A7740">5,250.7×</text>
+    <rect x="14" y="58" width="238" height="6" rx="3" fill="#F3F5F8"/>
+    <rect x="14" y="58" width="238.0" height="6" rx="3" fill="#01AD57"/>
+    <text x="14" y="79" font-family="'Roboto Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.0" fill="#3B4048">3.64 us vs 19,112.7 us rebuild</text>
+    <text x="14" y="95" font-family="'Roboto Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="9.8" fill="#5C6370">1,735 B / 12 allocs</text>
+  </g>
+  <g transform="translate(326.0,220.0)">
+    <rect x="0" y="0" width="266" height="106" rx="11" fill="#FFFFFF" stroke="#B8D4FF" stroke-width="1.1"/>
+    <text x="14" y="21" font-family="'Google Sans', 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="700" fill="#181A1D">Body-Only No-Op (300 files)</text>
+    <text x="14" y="49" font-family="'Roboto Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="22" font-weight="800" fill="#1557C9">3,597×</text>
+    <rect x="14" y="58" width="238" height="6" rx="3" fill="#F3F5F8"/>
+    <rect x="14" y="58" width="164.2" height="6" rx="3" fill="#3085FF"/>
+    <text x="14" y="79" font-family="'Roboto Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.0" fill="#3B4048">0.86 us vs 3,078.6 us rebuild</text>
+    <text x="14" y="95" font-family="'Roboto Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="9.8" fill="#5C6370">312 B / 6 allocs</text>
+  </g>
+  <g transform="translate(608.0,220.0)">
+    <rect x="0" y="0" width="266" height="106" rx="11" fill="#FFFFFF" stroke="#C7C6FF" stroke-width="1.1"/>
+    <text x="14" y="21" font-family="'Google Sans', 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="700" fill="#181A1D">Giant Class Peel (|C| = 1,000)</text>
+    <text x="14" y="49" font-family="'Roboto Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="22" font-weight="800" fill="#4D48D6">1,827.8×</text>
+    <rect x="14" y="58" width="238" height="6" rx="3" fill="#F3F5F8"/>
+    <rect x="14" y="58" width="83.3" height="6" rx="3" fill="#7472FE"/>
+    <text x="14" y="79" font-family="'Roboto Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.0" fill="#3B4048">2.02 us Tier-L vs 3,683.0 us</text>
+    <text x="14" y="95" font-family="'Roboto Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="9.8" fill="#5C6370">887 B / 10 allocs</text>
+  </g>
+  <g transform="translate(890.0,220.0)">
+    <rect x="0" y="0" width="266" height="106" rx="11" fill="#FFFFFF" stroke="#FCDFA0" stroke-width="1.1"/>
+    <text x="14" y="21" font-family="'Google Sans', 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="700" fill="#181A1D">1-File Leaf Edit (300 files)</text>
+    <text x="14" y="49" font-family="'Roboto Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="22" font-weight="800" fill="#945200">847.1×</text>
+    <rect x="14" y="58" width="238" height="6" rx="3" fill="#F3F5F8"/>
+    <rect x="14" y="58" width="38.1" height="6" rx="3" fill="#E5A000"/>
+    <text x="14" y="79" font-family="'Roboto Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.0" fill="#3B4048">3.61 us vs 3,061.6 us rebuild</text>
+    <text x="14" y="95" font-family="'Roboto Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="9.8" fill="#5C6370">1,768 B / 12 allocs</text>
+  </g>
+</svg>

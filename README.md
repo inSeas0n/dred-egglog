@@ -1,9 +1,17 @@
 <p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/hero-dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="assets/hero-light.svg">
+    <img alt="DRed-CC v2: Proof-Carrying Decremental Egglog — 5,250.7x Faster 1,500-File Leaf Edit, 11 Zero-Axiom Init-Only Lean 4.36.0 Theorems, 5 UNSAT + 5 SAT Z3 Controls, Zero External Go Dependencies" src="assets/hero-light.svg" width="100%">
+  </picture>
+</p>
+
+<p align="center">
   <a href="https://doi.org/10.5281/zenodo.25168015"><img src="https://zenodo.org/badge/DOI/10.5281/zenodo.25168015.svg" alt="Zenodo DOI v1.0.0"></a>
   <a href="https://doi.org/10.5281/zenodo.25168014"><img src="https://img.shields.io/badge/Zenodo%20Concept-10.5281%2Fzenodo.25168014-blue?style=flat-square" alt="Zenodo Concept DOI"></a>
   <a href="https://github.com/inSeas0n/dred-egglog/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/inSeas0n/dred-egglog/ci.yml?branch=main&style=flat-square&label=CI" alt="CI Status"></a>
   <a href="https://orcid.org/0009-0007-1081-324X"><img src="https://img.shields.io/badge/ORCID-0009--0007--1081--324X-a6ce39?style=flat-square&logo=orcid&logoColor=white" alt="ORCID"></a>
-  <a href="https://jordanendres.com"><img src="https://img.shields.io/badge/Author-jordanendres.com-7472fe?style=flat-square" alt="Author Site"></a>
+  <a href="https://jordanendres.com/systems#dred-egglog"><img src="https://img.shields.io/badge/Showcase-jordanendres.com-7472fe?style=flat-square" alt="Systems Showcase"></a>
   <a href="LICENSE-MIT"><img src="https://img.shields.io/badge/Code-MIT-3085ff?style=flat-square" alt="Code License: MIT"></a>
   <a href="LICENSE-PAPER-CCBY4"><img src="https://img.shields.io/badge/Paper-CC--BY--4.0-8b5cf6?style=flat-square" alt="Paper License: CC-BY-4.0"></a>
 </p>
@@ -21,6 +29,14 @@ A zero-dependency Go implementation of **Proof-Carrying Decremental Egglog (DRed
   - `formal/DecrementalEgglog.lean`: 11 theorems covering **T1** (Well-Founded No-Ghosts), **T2** (Rank-MSF Bottleneck Optimality, Cycle Property, and Cut Re-Linking Preservation), **T3** (Knaster–Tarski DRed-CC Sandwich: $`S_1 \le S^{\ast} \Rightarrow \mathrm{lfp}_{\ge S_1}(T) = S^{\ast}`$), and **T4** (Decremental Proof-Path Uniqueness and Active-Hypothesis Interpreter Soundness) — all verified in pure `Init`-only Lean 4.36.0 with **literally zero axioms** (`does not depend on any axioms`).
   - `formal/neg_retracted_edge.lean`, `formal/neg_non_msf_cycle.lean`, `formal/neg_ghost_cycle_rank.lean`: paired failing negative `.lean` controls verified to fail Lean 4 typechecking (`exit code 1`).
   - `formal/z3_proof_dred_cc.py`: 5 `UNSAT` theorems (including Skolem `termRank` T5) + 5 explicit `SAT` counterexample witnesses (`CE-1a`, `CE-1b`, `CE-1d`, `CE-4c`, `CE-Skolem`).
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/dred-arch-dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="assets/dred-arch-light.svg">
+    <img alt="DRed-CC v2 Decremental Egglog Architecture and Measured Go 1.27.4 Speedups up to 5,250.7x" src="assets/dred-arch-light.svg" width="100%">
+  </picture>
+</p>
 
 ## Repository Layout
 
