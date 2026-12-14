@@ -1,61 +1,37 @@
-\documentclass[11pt,letterpaper]{article}
+\documentclass[10pt,letterpaper]{article}
 
-\usepackage[margin=1in]{geometry}
-\usepackage{amsmath,amssymb,amsthm}
-\usepackage{array}
-\usepackage{booktabs}
-\usepackage{hyperref}
-\usepackage{xcolor}
-\usepackage{listings}
-\usepackage{microtype}
+\usepackage{jdendres-report}
 
 \renewcommand{\topfraction}{0.88}
 \renewcommand{\bottomfraction}{0.85}
 \renewcommand{\textfraction}{0.10}
 \renewcommand{\floatpagefraction}{0.75}
 
-\hypersetup{
-  colorlinks=true,
-  linkcolor=blue!60!black,
-  citecolor=green!50!black,
-  urlcolor=blue!65!black
-}
-
-\newtheorem{theorem}{Theorem}
-\newtheorem{corollary}[theorem]{Corollary}
-\newtheorem{definition}{Definition}
-\newtheorem{proposition}{Proposition}
-
-\lstset{
-  basicstyle=\ttfamily\small,
-  breaklines=true,
-  columns=fullflexible,
-  frame=single,
-  rulecolor=\color{black!20}
-}
-
-\title{\textbf{Proof-Carrying Decremental Egglog (DRed-CC v2):}\\[0.25em]
-\large Well-Founded Rank-MSF Connectivity, Zero-Ghost Proof Extraction,\\
-\large and Pure \texttt{Init}-Only Lean~4 Certificate Emission}
-
-\author{
-  Jordan D. Endres\\
-  \small Independent Researcher \quad$\cdot$\quad ORCID: \href{https://orcid.org/0009-0007-1081-324X}{0009-0007-1081-324X}\\
-  \small \texttt{jdendres93@gmail.com} \quad$\cdot$\quad \href{https://jordanendres.com}{https://jordanendres.com}
-}
-
-\date{2026}
+\jdCategory{FORMAL VERIFICATION \& E-GRAPHS REPORT}
+\jdVersion{v1.0.0}
+\jdDate{December 2026}
+\jdRunningTitle{DRed-CC v2: Proof-Carrying Decremental Egglog \& Pure Init-Only Lean~4 Emission}
+\jdTitle{Proof-Carrying Decremental Egglog (DRed-CC v2): Well-Founded Rank-MSF Connectivity, Zero-Ghost Proof Extraction, and Pure \texttt{Init}-Only Lean~4 Certificate Emission}
+\jdRepo{https://github.com/inSeas0n/dred-egglog}{github.com/inSeas0n/dred-egglog}
+\jdDoi{https://doi.org/10.5281/zenodo.25168015}{10.5281/zenodo.25168015}
+\jdWeb{https://jordanendres.com/papers/dred-egglog}{jordanendres.com/papers/dred-egglog}
 
 \begin{document}
-\maketitle
+\jdMakeTitle
 
-\begin{abstract}
+\begin{jdabstract}
 Equality saturation and \emph{egglog} unify e-graphs (congruence closure) with Datalog fixed-point rules and lattice joins, but classical union-find e-graphs are strictly monotone: deleting a single base axiom forces a full from-scratch rebuild. Naive combinations of Delete-and-Rederive (DRed) with decremental connectivity fail silently on self-supporting \emph{ghost cycles} across congruence closure, injective rules, cyclic term equalities, lattice joins, and Skolemized term creation.
 
 We present \textbf{DRed-CC v2}, a proof-carrying decremental egglog engine implemented as a zero-dependency Go library (\texttt{github.com/inSeas0n/dred-egglog}). DRed-CC v2 combines: (i) an adaptive two-tier Minimum-Rank Spanning Forest (Tier-S array-backed spanning forest for small classes and Tier-L Link-Cut Trees paired with Euler-Tour Trees for large classes) carrying per-edge provenance (\texttt{RuleName}, \texttt{Epoch}, \texttt{AxiomID}, endpoints, and congruence children); (ii) rank-stratified well-founded DRed-CC over congruence closure, Datalog relations, and bounded lattices; (iii) zero-ghost decremental proof DAG extraction (\texttt{ExplainDAG}) directly over surviving Rank-MSF edges with recursive congruence and rule-witness expansion; and (iv) a standalone pure \texttt{Init}-only Lean~4.36.0 proof emitter (\texttt{EmitLeanProof}) that compiles extracted witnesses into axiom-free, Mathlib-free term-mode Lean proofs referencing strictly surviving base hypotheses.
 
 We separate formal guarantees from empirical checks transparently. Eleven core theorems spanning well-founded no-ghost soundness (T1), Rank-MSF bottleneck optimality and cut re-linking preservation (T2), the Knaster--Tarski DRed-CC sandwich exactness theorem (T3), and decremental proof-path uniqueness and equality-interpreter soundness (T4) are kernel-checked in pure \texttt{Init}-only Lean~4.36.0 with \textbf{zero axioms} (\texttt{\#print axioms} clean on every theorem) and paired with three failing negative \texttt{.lean} controls. Skolem term-rank well-foundedness (T5) and five explicit failure counterexamples (CE-1a, CE-1b, CE-1d, CE-4c, CE-Skolem) are verified in Z3. On an AMD Ryzen~7 9800X3D workstation, DRed-CC v2 achieves a $5{,}250.7\times$ speedup over full rebuild on 1{,}500-file modular leaf contract edits ($3.64\,\mu\text{s}$ vs.\ $19.11\,\text{ms}$), $4.98\times$ faster leaf peels with Tier-L LCT+ETT than Tier-S alone on $|C|=1{,}000$ equivalence classes ($2.02\,\mu\text{s}$ vs.\ $10.03\,\mu\text{s}$), and extracts post-retraction nested congruence proof DAGs in $1.28\,\mu\text{s}$ ($9.39\,\mu\text{s}$ including Lean~4 source emission).
-\end{abstract}
+\end{jdabstract}
+
+\jdkpistrip
+  {5,250.7$\times$}{1,500-file edit (3.64\,$\mu$s vs 19.1\,ms)}
+  {1.28\,$\mu$s}{ExplainDAG (9.39\,$\mu$s Lean)}
+  {11 Lean 4}{Pure Init \textperiodcentered\ 0 axioms \textperiodcentered\ +3 neg}
+  {0 External Deps}{Pure Go stdlib \textperiodcentered\ 28,959 audits}
 
 \section{Introduction and Problem Statement}
 
@@ -117,9 +93,9 @@ To prevent conflating kernel-checked proofs with bounded SMT checks or runtime t
 \label{tab:verification-scope}
 \vspace{4pt}
 \footnotesize
-\begin{tabular}{@{} >{\raggedright\arraybackslash}p{3.4cm} >{\raggedright\arraybackslash}p{2.2cm} >{\raggedright\arraybackslash}p{4.0cm} >{\raggedright\arraybackslash}p{5.5cm} @{}}
+\begin{tabular}{@{} >{\raggedright\arraybackslash}p{3.4cm} >{\raggedright\arraybackslash}p{2.3cm} >{\raggedright\arraybackslash}p{4.0cm} >{\raggedright\arraybackslash}p{5.8cm} @{}}
 \toprule
-\textbf{Artifact / ID} & \textbf{Engine} & \textbf{Quantification / Scope} & \textbf{Verified Statement \& Audit Result} \\
+\jdheadrow \textsf{\textbf{Artifact / ID}} & \textsf{\textbf{Engine}} & \textsf{\textbf{Quantification / Scope}} & \textsf{\textbf{Verified Statement \& Audit Result}} \\
 \midrule
 T1: \texttt{well\_\allowbreak founded\_\allowbreak no\_\allowbreak ghosts} & Lean 4.36.0 (\texttt{Init} only) & Universal over arbitrary type $\alpha$, base/rule relations & Any strictly rank-supported set $S_1$ satisfies $S_1 \subseteq \mathrm{lfp}(T_{\mathrm{EDB}})$ (zero ghosts). \texttt{\#print axioms}: \textbf{none}. \\
 \addlinespace
@@ -171,7 +147,7 @@ To rule out vacuous formalizations or permissive proof checkers, both the formal
   \item \texttt{formal/neg\_retracted\_edge.lean}: asserts \texttt{AllActive 5 (axiomEdge 0 1 5)}; Lean~4 rejects via \texttt{decide} proving \texttt{5 < 5} is false (\texttt{rc = 1}).
   \item \texttt{formal/neg\_non\_msf\_cycle.lean}: builds a 3-vertex triangle with a suboptimal spanning tree omitting a weight-10 edge and asserts \texttt{PathGe F 10 1 2}; Lean~4 rejects with type mismatch \texttt{10 <= 10} vs.\ \texttt{10 <= 5} (\texttt{rc = 1}).
   \item \texttt{formal/neg\_ghost\_cycle\_rank.lean}: asserts \texttt{RankSupported} on an equal-rank 2-cycle; the Lean~4 kernel rejects it with type mismatch \texttt{1 <= 1} vs.\ \texttt{1 < 1} (\texttt{rc = 1}).
-  \item \textbf{Go Emitter Negative Mutations:} the live mutation suite in \texttt{proof\_explain\_test.go} (\texttt{TestExplainDAG\_DiamondRetractionAndLeanMutations}) mutates a live emitted Lean~4 certificate by (i) dropping a surviving hypothesis parameter, (ii) replacing a surviving hypothesis identifier with a retracted axiom name, and (iii) corrupting the conclusion endpoint; all three mutated files fail \texttt{lean} typechecking with non-zero exit codes.
+  \item \textbf{Go Emitter Negative Mutations:} the live mutation suite in \texttt{proof\_explain\_test.go} (\texttt{TestExplainDAG\_\allowbreak Diamond\allowbreak Retraction\allowbreak AndLeanMutations}) mutates a live emitted Lean~4 certificate by (i) dropping a surviving hypothesis parameter, (ii) replacing a surviving hypothesis identifier with a retracted axiom name, and (iii) corrupting the conclusion endpoint; all three mutated files fail \texttt{lean} typechecking with non-zero exit codes.
 \end{itemize}
 
 \section{Experimental Evaluation}
@@ -184,9 +160,9 @@ All benchmarks were executed locally on Windows~11 (\texttt{windows/amd64}) with
 \label{tab:benchmarks}
 \vspace{4pt}
 \footnotesize
-\begin{tabular}{@{} >{\raggedright\arraybackslash}p{5.4cm} >{\raggedright\arraybackslash}p{4.6cm} rrr @{}}
+\begin{tabular}{@{} >{\raggedright\arraybackslash}p{5.5cm} >{\raggedright\arraybackslash}p{4.8cm} rrr @{}}
 \toprule
-\textbf{Workload / Benchmark} & \textbf{Configuration} & \textbf{Latency} & \textbf{Bytes/op} & \textbf{Allocs/op} \\
+\jdheadrow \textsf{\textbf{Workload / Benchmark}} & \textsf{\textbf{Configuration}} & \textsf{\textbf{Latency}} & \textsf{\textbf{Bytes/op}} & \textsf{\textbf{Allocs/op}} \\
 \midrule
 Regime 1: Body-Only No-Op (300 files) & Full Rebuild & $3{,}078.6\,\mu\text{s}$ & $524{,}945$ & $5{,}456$ \\
  & \textbf{DRed-CC v2} & $\mathbf{0.86\,\mu\text{s}}$ & $\mathbf{312}$ & $\mathbf{6}$ \\
@@ -224,11 +200,13 @@ Proof Extraction \& Lean Emission & Nested Congr.\ \texttt{ExplainDAG} & $1.28\,
 
 \section{Limitations and Future Work}
 
+\begin{jdcallout}{Explicit Verification Boundaries \& Future Extensions}
 Two boundaries remain explicitly outside the current Lean~4 kernel proof and represent natural extensions:
-\begin{itemize}
+\begin{itemize}[leftmargin=*,itemsep=2pt,topsep=3pt]
   \item \textbf{Implementation Refinement Gap:} While Theorems T1--T4 prove mathematical soundness of the Rank-MSF, DRed-CC fixpoint, and active-forest proof interpreter, the concrete Go pointer mechanics of LCT splay rotations and ETT treap splits are validated by differential quotient-isomorphism testing, race detection, and fuzzing rather than verified extraction from Lean to Go.
   \item \textbf{Rule-Premise Semantics in Emitted Lean Certificates:} Primitive base axioms and multi-arity congruence steps are discharged unconditionally via \texttt{Eq.refl}, \texttt{Eq.symm}, \texttt{Eq.trans}, \texttt{congrArg}, and \texttt{congr}. User-defined Datalog rules that derive equalities (such as injectivity) are emitted as explicit rule-implication hypotheses (\texttt{ax\_rule\_*}) parameterized by their surviving premise equalities, keeping the emitted certificate sound without trusting an unverified rewrite engine.
 \end{itemize}
+\end{jdcallout}
 
 \section{Conclusion}
 
