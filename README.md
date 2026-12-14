@@ -175,6 +175,8 @@ go test -p 2 -run=^$ -bench='BenchmarkDecEgglog_1|BenchmarkDecEgglog_2|Benchmark
 
 *AI Assistance Disclosure:* This work made use of **Gemini 4 Neon xHigh** AI assistance for Go implementation scaffolding, Lean 4 proof structuring, Z3 harness authoring, and manuscript preparation. All mathematical theorems, formal proofs, verification suites, and empirical benchmarks remain human-verified: all 11 theorems in `formal/DecrementalEgglog.lean` are kernel-checked in pure `Init`-only Lean 4.36.0 with zero axioms, all 3 negative controls fail typechecking as expected, all 10 Z3 checks pass, and the full Go unit, differential oracle, fuzzing, and live Lean emitter test suite passes deterministically.
 
+*Affiliation Disclaimer:* This work is independent research by Jordan D. Endres and is not affiliated with, endorsed by, sponsored by, or officially connected to Google LLC, Google DeepMind, or Alphabet Inc. Any references to Gemini or Google products denote third-party tools used or evaluated; all trademarks belong to their respective owners.
+
 ## Licensing
 
 - **Go library, tests, Lean 4 formal proofs, Z3 suite, and CI/metadata**: **MIT License** — Copyright (c) 2026 Jordan D. Endres. See [`LICENSE`](LICENSE) and [`LICENSE-MIT`](LICENSE-MIT).

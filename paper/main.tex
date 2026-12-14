@@ -212,9 +212,11 @@ Two boundaries remain explicitly outside the current Lean~4 kernel proof and rep
 
 DRed-CC v2 demonstrates that decremental equality saturation can be both microsecond-fast and proof-carrying. By coupling Rank-MSF dynamic connectivity with strict rank-stratified DRed-CC, zero-ghost \texttt{ExplainDAG} extraction, and pure \texttt{Init}-only Lean~4.36.0 certificate emission, every surviving equivalence query can be backed by an independently kernel-checked, axiom-free Lean proof that never cites a retracted axiom.
 
-\section*{AI Assistance Disclosure}
+\section*{AI Assistance \& Affiliation Disclosure}
 
 This work made use of \textbf{Gemini 4 Neon xHigh} AI assistance for Go implementation scaffolding, Lean~4 proof structuring, Z3 harness authoring, and manuscript preparation. All mathematical statements, formal proofs, verification suites, and empirical benchmarks remain human-verified: all eleven theorems in \texttt{formal/DecrementalEgglog.lean} are machine-checked by the Lean~4.36.0 kernel with zero axioms (\texttt{-D warningAsError=true -D warn.sorry=true}), all three negative Lean controls fail typechecking as expected, all ten Z3 theorems and counterexamples pass, and all Go differential oracle, fuzzing, and live Lean emitter tests pass deterministically.
+
+\paragraph{Affiliation Disclaimer.} This work is independent research by Jordan~D.\ Endres and is not affiliated with, endorsed by, sponsored by, or officially connected to Google LLC, Google DeepMind, or Alphabet Inc. Any references to Gemini or Google products denote third-party tools used or evaluated; all trademarks belong to their respective owners.
 
 \begin{thebibliography}{9}
 \bibitem{egglog}
