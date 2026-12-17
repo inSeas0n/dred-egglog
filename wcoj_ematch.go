@@ -9,9 +9,9 @@ type opArgClassKey struct {
 	cid    ClassID
 }
 
-type rawSpan struct {
-	off uint32
-	len uint32
+type opArgNode struct {
+	term RawID
+	next uint32 // 0 = end of chain
 }
 
 type relSliceKey struct {
@@ -29,9 +29,9 @@ type bitSpan struct {
 }
 
 type opArgCache struct {
-	stamp uint64
-	spans map[opArgClassKey]rawSpan
-	pool  []RawID
+	epoch uint64
+	heads map[opArgClassKey]uint64 // packed: (uint64(head) << 32) | uint64(count)
+	nodes []opArgNode              // index 0 reserved as nil sentinel; 100% noscan
 }
 
 type relSliceCache struct {
@@ -46,7 +46,6 @@ type relSliceCache struct {
 // for Worst-Case Optimal Join (WCOJ) multi-atom relational/e-graph matching.
 type wcojCache struct {
 	globalEpoch uint64
-	opVer       map[OpID]uint64
 	relVer      map[RelID]uint64
 	opCaches    map[OpID]*opArgCache
 	relCaches   map[RelID]*relSliceCache
@@ -54,12 +53,11 @@ type wcojCache struct {
 
 func (w *wcojCache) reset() {
 	w.globalEpoch++
-	clear(w.opVer)
 	clear(w.relVer)
 	for _, oc := range w.opCaches {
-		oc.stamp = 0
-		clear(oc.spans)
-		oc.pool = oc.pool[:0]
+		oc.epoch = 0
+		clear(oc.heads)
+		oc.nodes = oc.nodes[:0]
 	}
 	for _, rc := range w.relCaches {
 		rc.stamp = 0
@@ -73,11 +71,10 @@ func (w *wcojCache) bumpGlobal() {
 	w.globalEpoch++
 }
 
-func (w *wcojCache) bumpOp(op OpID) {
-	if w.opVer == nil {
-		w.opVer = make(map[OpID]uint64, 16)
+func (w *wcojCache) invalidateOp(op OpID) {
+	if oc := w.opCaches[op]; oc != nil {
+		oc.epoch = 0
 	}
-	w.opVer[op]++
 }
 
 func (w *wcojCache) bumpRel(rel RelID) {
@@ -87,53 +84,72 @@ func (w *wcojCache) bumpRel(rel RelID) {
 	w.relVer[rel]++
 }
 
-func (w *wcojCache) currentOpStamp(op OpID) uint64 {
-	// Combine globalEpoch and per-op version into a unique non-zero stamp.
-	return ((w.globalEpoch + 1) << 32) | (w.opVer[op] & 0xffffffff)
-}
-
 func (w *wcojCache) currentRelStamp(rel RelID) uint64 {
 	return ((w.globalEpoch + 1) << 32) | (w.relVer[rel] & 0xffffffff)
 }
 
-// wcojTermsByOpArg returns all active terms of `op` whose child `argIdx` currently belongs to
-// e-class `cid`, using a lazy per-stamp flat CSR inverted index (O(1) lookup, 0 allocs/probe).
-func (e *Engine) wcojTermsByOpArg(op OpID, argIdx uint8, cid ClassID) []RawID {
+// wcojOnAddTerm incrementally inserts a newly activated term into op's live noscan
+// opArgCache in O(Arity) when the cache is warm for the current globalEpoch (ZERO rebuilds).
+func (e *Engine) wcojOnAddTerm(t RawID) {
+	tk := e.terms[t]
+	if tk.Arity == 0 {
+		return
+	}
+	oc := e.wcoj.opCaches[tk.Op]
+	curEpoch := e.wcoj.globalEpoch + 1
+	if oc == nil || oc.epoch != curEpoch {
+		return
+	}
+	for i := uint8(0); i < tk.Arity; i++ {
+		c := e.forest.find(tk.Children[i])
+		if c == InvalidClass {
+			continue
+		}
+		k := opArgClassKey{op: tk.Op, argIdx: i, cid: c}
+		hv := oc.heads[k]
+		oldHead := uint32(hv >> 32)
+		cnt := uint32(hv) + 1
+		idx := uint32(len(oc.nodes))
+		oc.nodes = append(oc.nodes, opArgNode{term: t, next: oldHead})
+		oc.heads[k] = (uint64(idx) << 32) | uint64(cnt)
+	}
+}
+
+// wcojOpArgHeadCount returns the warm opArgCache, linked-list head, and exact count of active
+// terms of `op` whose child `argIdx` belongs to e-class `cid` (O(1) lookup, single-pass build).
+func (e *Engine) wcojOpArgHeadCount(op OpID, argIdx uint8, cid ClassID) (*opArgCache, uint32, uint32) {
 	terms := e.activeTermByOp[op]
 	if len(terms) == 0 {
-		return nil
+		return nil, 0, 0
 	}
-	stamp := e.wcoj.currentOpStamp(op)
+	curEpoch := e.wcoj.globalEpoch + 1
 	oc := e.wcoj.opCaches[op]
 	if oc == nil {
 		if e.wcoj.opCaches == nil {
 			e.wcoj.opCaches = make(map[OpID]*opArgCache, 16)
 		}
 		oc = &opArgCache{
-			spans: make(map[opArgClassKey]rawSpan, len(terms)*2),
-			pool:  make([]RawID, 0, len(terms)*2),
+			heads: make(map[opArgClassKey]uint64, len(terms)*2),
+			nodes: make([]opArgNode, 1, len(terms)*2+1),
 		}
 		e.wcoj.opCaches[op] = oc
 	}
-	if oc.stamp != stamp {
-		e.rebuildOpArgCache(op, stamp, oc, terms)
+	if oc.epoch != curEpoch {
+		e.rebuildOpArgCache(op, curEpoch, oc, terms)
 	}
-	sp, ok := oc.spans[opArgClassKey{op: op, argIdx: argIdx, cid: cid}]
-	if !ok || sp.len == 0 {
-		return nil
-	}
-	return oc.pool[sp.off : sp.off+sp.len]
+	hv := oc.heads[opArgClassKey{op: op, argIdx: argIdx, cid: cid}]
+	return oc, uint32(hv >> 32), uint32(hv)
 }
 
-func (e *Engine) rebuildOpArgCache(op OpID, stamp uint64, oc *opArgCache, terms map[RawID]struct{}) {
-	oc.stamp = stamp
-	if len(oc.spans) > 256 && len(oc.spans) > len(terms)*4 {
-		oc.spans = make(map[opArgClassKey]rawSpan, len(terms)*2)
+func (e *Engine) rebuildOpArgCache(op OpID, curEpoch uint64, oc *opArgCache, terms map[RawID]struct{}) {
+	oc.epoch = curEpoch
+	if len(oc.heads) > 4096 && len(oc.heads) > len(terms)*4 {
+		oc.heads = make(map[opArgClassKey]uint64, len(terms)*2)
 	} else {
-		clear(oc.spans)
+		clear(oc.heads)
 	}
-	// Pass 1: count occurrences per (op, argIdx, cid) for flat CSR layout.
-	total := uint32(0)
+	oc.nodes = oc.nodes[:0]
+	oc.nodes = append(oc.nodes, opArgNode{}) // index 0 = nil sentinel
 	for t := range terms {
 		if !e.IsActiveTerm(t) {
 			continue
@@ -145,39 +161,12 @@ func (e *Engine) rebuildOpArgCache(op OpID, stamp uint64, oc *opArgCache, terms 
 				continue
 			}
 			k := opArgClassKey{op: op, argIdx: i, cid: c}
-			sp := oc.spans[k]
-			sp.len++
-			oc.spans[k] = sp
-			total++
-		}
-	}
-	// Prefix sum offsets in place.
-	var off uint32
-	for k, sp := range oc.spans {
-		oc.spans[k] = rawSpan{off: off, len: 0}
-		off += sp.len
-	}
-	if uint32(cap(oc.pool)) < total {
-		oc.pool = make([]RawID, total)
-	} else {
-		oc.pool = oc.pool[:total]
-	}
-	// Pass 2: scatter active terms into flat noscan pool.
-	for t := range terms {
-		if !e.IsActiveTerm(t) {
-			continue
-		}
-		tk := e.terms[t]
-		for i := uint8(0); i < tk.Arity; i++ {
-			c := e.forest.find(tk.Children[i])
-			if c == InvalidClass {
-				continue
-			}
-			k := opArgClassKey{op: op, argIdx: i, cid: c}
-			sp := oc.spans[k]
-			oc.pool[sp.off+sp.len] = t
-			sp.len++
-			oc.spans[k] = sp
+			hv := oc.heads[k]
+			oldHead := uint32(hv >> 32)
+			cnt := uint32(hv) + 1
+			idx := uint32(len(oc.nodes))
+			oc.nodes = append(oc.nodes, opArgNode{term: t, next: oldHead})
+			oc.heads[k] = (uint64(idx) << 32) | uint64(cnt)
 		}
 	}
 }
@@ -663,12 +652,12 @@ func (e *Engine) wcojAtomScore(atom BodyAtom, ms *matchState) (int, bool) {
 				for i := uint8(0); i < atom.Arity; i++ {
 					vIdx := atom.Vars[i+1]
 					if (ms.bound & (1 << vIdx)) != 0 {
-						n := len(e.wcojTermsByOpArg(atom.Op, i, sk.Args[i]))
-						if n == 0 {
+						_, _, cnt := e.wcojOpArgHeadCount(atom.Op, i, sk.Args[i])
+						if cnt == 0 {
 							return 0, false
 						}
-						if n < minChildLen {
-							minChildLen = n
+						if int(cnt) < minChildLen {
+							minChildLen = int(cnt)
 						}
 					}
 				}

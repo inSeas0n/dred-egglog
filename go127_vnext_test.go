@@ -31,7 +31,7 @@ func TestGo127VNextNoscanStructuralInvariants(t *testing.T) {
 	assertTypeNoPointers(t, reflect.TypeFor[sigBucket]())
 	assertTypeNoPointers(t, reflect.TypeFor[dllNode]())
 	assertTypeNoPointers(t, reflect.TypeFor[opArgClassKey]())
-	assertTypeNoPointers(t, reflect.TypeFor[rawSpan]())
+	assertTypeNoPointers(t, reflect.TypeFor[opArgNode]())
 	assertTypeNoPointers(t, reflect.TypeFor[relSliceKey]())
 	assertTypeNoPointers(t, reflect.TypeFor[bitSpan]())
 }
