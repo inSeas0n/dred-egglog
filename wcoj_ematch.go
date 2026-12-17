@@ -572,6 +572,30 @@ func (e *Engine) wcojAtomScore(atom BodyAtom, ms *matchState) (int, bool) {
 		if len(byRel) == 0 {
 			return 0, false
 		}
+		// Fast path: all columns bound + MatchTag -> single byRel[ck] lookup instead of Arity+1 lookups.
+		if atom.Arity > 0 && atom.MatchTag {
+			allBound := true
+			for col := uint8(0); col < atom.Arity; col++ {
+				if (ms.bound & (1 << atom.Vars[col])) == 0 {
+					allBound = false
+					break
+				}
+			}
+			if allBound {
+				ck := canonFactKey{Rel: atom.Rel, Arity: atom.Arity, Tag: atom.Tag}
+				for col := uint8(0); col < atom.Arity; col++ {
+					cid := e.forest.find(ms.vars[atom.Vars[col]])
+					if cid == InvalidClass {
+						return 0, false
+					}
+					ck.Args[col] = cid
+				}
+				if len(byRel[ck]) == 0 {
+					return 0, false
+				}
+				return 5, true
+			}
+		}
 		bestLen := 1 << 30
 		boundCols := 0
 		for col := uint8(0); col < atom.Arity; col++ {
@@ -592,15 +616,6 @@ func (e *Engine) wcojAtomScore(atom BodyAtom, ms *matchState) (int, bool) {
 			}
 		}
 		if boundCols == int(atom.Arity) && atom.Arity > 0 {
-			if atom.MatchTag {
-				ck := canonFactKey{Rel: atom.Rel, Arity: atom.Arity, Tag: atom.Tag}
-				for col := uint8(0); col < atom.Arity; col++ {
-					ck.Args[col] = e.forest.find(ms.vars[atom.Vars[col]])
-				}
-				if len(byRel[ck]) == 0 {
-					return 0, false
-				}
-			}
 			return 5, true
 		}
 		if boundCols > 0 {

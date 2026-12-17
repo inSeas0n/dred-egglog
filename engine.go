@@ -1,8 +1,10 @@
 package egglog
 
 import (
+	"bytes"
 	"encoding/binary"
 	"fmt"
+	"math/bits"
 	"slices"
 )
 
@@ -38,13 +40,25 @@ type latGuardWitness struct {
 	actionIdx  int
 }
 
+type termUseNode struct {
+	term      RawID
+	deriv     DerivID
+	prev      uint32 // 1-based prev in term's DLL (0 = head)
+	next      uint32 // 1-based next in term's DLL (0 = tail)
+	derivNext uint32 // 1-based next in deriv's singly-linked list (0 = end)
+}
+
 type derivRec struct {
 	alive        bool
 	hasHeadEdge0 bool
 	ruleIdx      int
 	actionIdx    int
 	rank         uint32
-	dedupKey     string
+	dedupHash    uint64
+	dedupKeyOff  uint32
+	dedupKeyLen  uint32
+	dedupNext    uint32 // 1-based next DerivID in derivDedupBuckets chain (0 = end)
+	termUseHead  uint32 // 1-based head index in termUsePool (0 = empty)
 
 	termOff uint32
 	termLen uint32
@@ -59,7 +73,6 @@ type derivRec struct {
 
 	headKind   ActionKind
 	headEdge0  EdgeID
-	headEdges  []EdgeID // overflow only when >1 edge on one derivation
 	headFact   FactKey
 	headLat    LatID
 	headTarget RawID
@@ -251,17 +264,25 @@ type Engine struct {
 
 	vertexDerivedLats [][MaxLattices]map[DerivID]uint64 // indexed by RawID
 
-	derivs        []derivRec
-	derivTermPool []RawID
-	derivFactPool []FactKey
-	derivEqPool   []UnionPair
-	derivAttrPool []NodeAttr
-	derivLatPool  []latGuardWitness
-	derivDedup    map[string]DerivID
-	termDerivUses []map[DerivID]struct{} // indexed by RawID
-	factDerivUses map[FactKey]map[DerivID]struct{}
-	attrDerivUses map[NodeAttr]map[DerivID]struct{}
-	latWatchers   [MaxLattices]map[ClassID]map[DerivID]struct{}
+	derivs            []derivRec
+	derivExtraEdges   map[DerivID][]EdgeID // overflow only when >1 edge on one derivation
+	derivTermPool     []RawID
+	derivFactPool     []FactKey
+	derivEqPool       []UnionPair
+	derivAttrPool     []NodeAttr
+	derivLatPool      []latGuardWitness
+	derivKeyPool      []byte
+	derivDedupBuckets []uint32 // 1-based DerivID chain head per hash bucket (power-of-2 len)
+	derivDedupCount   int
+	termUsePool       []termUseNode // index 0 = nil sentinel
+	termUseFree       uint32        // 1-based free-list head (threaded via next)
+	termUseHead       []uint32      // indexed by RawID (1-based head in termUsePool)
+	termUseCount      []uint32      // indexed by RawID
+	termUseMark       []uint32      // indexed by RawID (O(1) dedup stamp during indexDeriv)
+	termUseStamp      uint32
+	factDerivUses     map[FactKey]map[DerivID]struct{}
+	attrDerivUses     map[NodeAttr]map[DerivID]struct{}
+	latWatchers       [MaxLattices]map[ClassID]map[DerivID]struct{}
 
 	// Phase-3 saturation worklists & reusable scratch state (zero-alloc incremental semi-naive).
 	pendingUnions []EdgeID
@@ -552,33 +573,35 @@ func (e *Engine) resetDerivedState() {
 		e.vertexDerivedLats = make([][MaxLattices]map[DerivID]uint64, n)
 	}
 
-	clear(e.derivs)
 	e.derivs = e.derivs[:0]
+	if e.derivExtraEdges != nil {
+		clear(e.derivExtraEdges)
+	}
 	e.derivTermPool = e.derivTermPool[:0]
 	e.derivFactPool = e.derivFactPool[:0]
 	e.derivEqPool = e.derivEqPool[:0]
 	e.derivAttrPool = e.derivAttrPool[:0]
 	e.derivLatPool = e.derivLatPool[:0]
-	if e.derivDedup == nil {
-		e.derivDedup = make(map[string]DerivID)
-	} else {
-		clear(e.derivDedup)
+	e.derivKeyPool = e.derivKeyPool[:0]
+	if len(e.derivDedupBuckets) > 0 {
+		clear(e.derivDedupBuckets)
 	}
-	if cap(e.termDerivUses) >= n {
-		oldLen := len(e.termDerivUses)
-		e.termDerivUses = e.termDerivUses[:n]
-		for i := range e.termDerivUses {
-			if i < oldLen {
-				if len(e.termDerivUses[i]) > 0 {
-					clear(e.termDerivUses[i])
-				}
-			} else {
-				e.termDerivUses[i] = nil
-			}
-		}
+	e.derivDedupCount = 0
+	e.termUsePool = append(e.termUsePool[:0], termUseNode{}) // index 0 = nil sentinel
+	e.termUseFree = 0
+	if cap(e.termUseHead) >= n {
+		e.termUseHead = e.termUseHead[:n]
+		clear(e.termUseHead)
+		e.termUseCount = e.termUseCount[:n]
+		clear(e.termUseCount)
+		e.termUseMark = e.termUseMark[:n]
+		clear(e.termUseMark)
 	} else {
-		e.termDerivUses = make([]map[DerivID]struct{}, n)
+		e.termUseHead = make([]uint32, n)
+		e.termUseCount = make([]uint32, n)
+		e.termUseMark = make([]uint32, n)
 	}
+	e.termUseStamp = 0
 	if e.factDerivUses == nil {
 		e.factDerivUses = make(map[FactKey]map[DerivID]struct{})
 	} else {
@@ -654,7 +677,9 @@ func (e *Engine) ensureTermSlots(id RawID) {
 		e.termSkolems = growSlice(e.termSkolems, need)
 		e.vertexFactUses = growSlice(e.vertexFactUses, need)
 		e.vertexDerivedLats = growSlice(e.vertexDerivedLats, need)
-		e.termDerivUses = growSlice(e.termDerivUses, need)
+		e.termUseHead = growSlice(e.termUseHead, need)
+		e.termUseCount = growSlice(e.termUseCount, need)
+		e.termUseMark = growSlice(e.termUseMark, need)
 		e.scratchSeen = growSlice(e.scratchSeen, need)
 	}
 	if need > len(e.baseTermCount) {
@@ -1674,7 +1699,7 @@ func (e *Engine) syncVertexActiveUse(v RawID) {
 	}
 	active := e.buckets.hasParents(v) ||
 		len(e.vertexFactUses[v]) > 0 ||
-		len(e.termDerivUses[v]) > 0
+		e.termUseCount[v] > 0
 	e.forest.setVertexActiveUse(v, active)
 }
 
@@ -2394,7 +2419,7 @@ func (e *Engine) retractDeriv(did DerivID, curRank uint32, rq *rankQueue) {
 		return
 	}
 	d.alive = false
-	delete(e.derivDedup, d.dedupKey)
+	e.deleteDerivDedup(did)
 	e.unindexDeriv(did)
 
 	// Seed surviving premises into Phase-3 deltas so any derivation retracted solely because
@@ -2422,12 +2447,15 @@ func (e *Engine) retractDeriv(did DerivID, curRank uint32, rq *rankQueue) {
 			targetR := maxU32(curRank, er.rank)
 			rq.bucket(targetR).deadEdges = append(rq.bucket(targetR).deadEdges, d.headEdge0)
 		}
-		for _, eid := range d.headEdges {
-			if eid != InvalidEdge && e.forest.edges[eid].alive {
-				er := &e.forest.edges[eid]
-				targetR := maxU32(curRank, er.rank)
-				rq.bucket(targetR).deadEdges = append(rq.bucket(targetR).deadEdges, eid)
+		if extras := e.derivExtraEdges[did]; len(extras) > 0 {
+			for _, eid := range extras {
+				if eid != InvalidEdge && e.forest.edges[eid].alive {
+					er := &e.forest.edges[eid]
+					targetR := maxU32(curRank, er.rank)
+					rq.bucket(targetR).deadEdges = append(rq.bucket(targetR).deadEdges, eid)
+				}
 			}
+			delete(e.derivExtraEdges, did)
 		}
 	case ActionFact:
 		if sup := e.factSupports[d.headFact]; sup != nil {
@@ -2458,12 +2486,11 @@ func (e *Engine) retractDeriv(did DerivID, curRank uint32, rq *rankQueue) {
 
 func (e *Engine) invalidateTermDependents(t RawID, r uint32, rq *rankQueue) {
 	// Queue derivations indexed on t.
-	if ds := e.termDerivUses[t]; len(ds) > 0 {
-		for did := range ds {
-			if e.derivs[did].alive {
-				dr := maxU32(r, e.derivs[did].rank)
-				rq.bucket(dr).checkDerivs = append(rq.bucket(dr).checkDerivs, did)
-			}
+	for idx := e.termUseHead[t]; idx != 0; idx = e.termUsePool[idx].next {
+		did := e.termUsePool[idx].deriv
+		if e.derivs[did].alive {
+			dr := maxU32(r, e.derivs[did].rank)
+			rq.bucket(dr).checkDerivs = append(rq.bucket(dr).checkDerivs, did)
 		}
 	}
 	// Check ALL live congruence edges incident to t (both DLL and retained tree congruence edges)!
@@ -2500,13 +2527,12 @@ func (e *Engine) killTermInPhase1(
 	tk := e.terms[t]
 	delete(pendingRehash, t)
 
-	// CE-8: Over-delete all rule derivations referencing t (or children of t via termDerivUses).
-	if ds := e.termDerivUses[t]; len(ds) > 0 {
-		for did := range ds {
-			if e.derivs[did].alive {
-				dr := maxU32(r, e.derivs[did].rank)
-				rq.bucket(dr).checkDerivs = append(rq.bucket(dr).checkDerivs, did)
-			}
+	// CE-8: Over-delete all rule derivations referencing t (or children of t via termUseHead).
+	for idx := e.termUseHead[t]; idx != 0; idx = e.termUsePool[idx].next {
+		did := e.termUsePool[idx].deriv
+		if e.derivs[did].alive {
+			dr := maxU32(r, e.derivs[did].rank)
+			rq.bucket(dr).checkDerivs = append(rq.bucket(dr).checkDerivs, did)
 		}
 	}
 	// Remove from op/class term indices.
@@ -2732,12 +2758,11 @@ func (e *Engine) handleSplitInPhase1(
 				}
 			}
 		}
-		if ds := e.termDerivUses[v]; len(ds) > 0 {
-			for did := range ds {
-				if e.derivs[did].alive && e.derivs[did].rank > edgeRank {
-					dr := maxU32(r, e.derivs[did].rank)
-					rq.bucket(dr).checkDerivs = append(rq.bucket(dr).checkDerivs, did)
-				}
+		for idx := e.termUseHead[v]; idx != 0; idx = e.termUsePool[idx].next {
+			did := e.termUsePool[idx].deriv
+			if e.derivs[did].alive && e.derivs[did].rank > edgeRank {
+				dr := maxU32(r, e.derivs[did].rank)
+				rq.bucket(dr).checkDerivs = append(rq.bucket(dr).checkDerivs, did)
 			}
 		}
 		if fs := e.vertexFactUses[v]; len(fs) > 0 {
@@ -3682,29 +3707,34 @@ func (e *Engine) matchDFS(rIdx int, used uint64, ms *matchState) {
 	r := &e.rules[rIdx]
 	n := len(r.Body)
 
-	// Pick the best next unmatched body atom using cardinality-aware WCOJ scoring + O(1) fail-fast.
-	bestIdx := -1
-	bestScore := 1 << 30
-	for i := 0; i < n; i++ {
-		if (used & (1 << uint(i))) != 0 {
-			continue
-		}
-		atom := r.Body[i]
-		score, ok := e.wcojAtomScore(atom, ms)
-		if !ok {
-			return
-		}
-		if score < bestScore {
-			bestScore = score
-			bestIdx = i
-		}
-	}
-	if bestIdx == -1 {
+	remMask := ((uint64(1) << uint(n)) - 1) &^ used
+	if remMask == 0 {
 		e.executeRuleActions(rIdx, ms)
 		return
 	}
-	if bestScore > 5 && e.ruleCanWCOJ[rIdx] && e.tryWCOJJoinVar(rIdx, used, ms) {
-		return
+
+	var bestIdx int
+	if (remMask & (remMask - 1)) == 0 {
+		// Single remaining atom: skip wcojAtomScore & WCOJ join check to avoid duplicate map lookups.
+		bestIdx = bits.TrailingZeros64(remMask)
+	} else {
+		// Pick the best next unmatched body atom using cardinality-aware WCOJ scoring + O(1) fail-fast.
+		bestIdx = -1
+		bestScore := 1 << 30
+		for m := remMask; m != 0; m &= m - 1 {
+			i := bits.TrailingZeros64(m)
+			score, ok := e.wcojAtomScore(r.Body[i], ms)
+			if !ok {
+				return
+			}
+			if score < bestScore {
+				bestScore = score
+				bestIdx = i
+			}
+		}
+		if bestScore > 5 && e.ruleCanWCOJ[rIdx] && e.tryWCOJJoinVar(rIdx, used, ms) {
+			return
+		}
 	}
 
 	nextUsed := used | (1 << uint(bestIdx))
@@ -3958,32 +3988,6 @@ func (e *Engine) matchRelAtom(rIdx int, nextUsed uint64, atom BodyAtom, ms *matc
 		return
 	}
 
-	// Pick the narrowest bound column to drive indexed lookup via quotByCol.
-	var cands map[canonFactKey]struct{}
-	bestCol := -1
-	bestLen := 1 << 30
-	allBound := atom.Arity > 0
-	for col := uint8(0); col < atom.Arity; col++ {
-		vIdx := atom.Vars[col]
-		if (ms.bound & (1 << vIdx)) != 0 {
-			cid := e.forest.find(ms.vars[vIdx])
-			if cid == InvalidClass {
-				return
-			}
-			m := e.quotByCol[relColKey{rel: atom.Rel, col: col, cid: cid}]
-			if len(m) == 0 {
-				return
-			}
-			if len(m) < bestLen {
-				bestLen = len(m)
-				bestCol = int(col)
-				cands = m
-			}
-		} else {
-			allBound = false
-		}
-	}
-
 	visitCanonBucket := func(ck canonFactKey, bucket map[FactKey]struct{}) {
 		if ck.Arity != atom.Arity || (atom.MatchTag && ck.Tag != atom.Tag) {
 			return
@@ -4013,16 +4017,55 @@ func (e *Engine) matchRelAtom(rIdx int, nextUsed uint64, atom BodyAtom, ms *matc
 		ms.eqPairs = ms.eqPairs[:eqLen]
 	}
 
-	if allBound && atom.MatchTag {
-		ck := canonFactKey{Rel: atom.Rel, Arity: atom.Arity, Tag: atom.Tag}
+	// Fast path: when all columns are bound and Tag is fixed, do a single byRel[ck] lookup
+	// without querying quotByCol for every column!
+	if atom.Arity > 0 && atom.MatchTag {
+		allBound := true
 		for col := uint8(0); col < atom.Arity; col++ {
-			ck.Args[col] = e.forest.find(ms.vars[atom.Vars[col]])
+			if (ms.bound & (1 << atom.Vars[col])) == 0 {
+				allBound = false
+				break
+			}
 		}
-		if bucket := byRel[ck]; len(bucket) > 0 {
-			visitCanonBucket(ck, bucket)
+		if allBound {
+			ck := canonFactKey{Rel: atom.Rel, Arity: atom.Arity, Tag: atom.Tag}
+			for col := uint8(0); col < atom.Arity; col++ {
+				cid := e.forest.find(ms.vars[atom.Vars[col]])
+				if cid == InvalidClass {
+					return
+				}
+				ck.Args[col] = cid
+			}
+			if bucket := byRel[ck]; len(bucket) > 0 {
+				visitCanonBucket(ck, bucket)
+			}
+			return
 		}
-		return
 	}
+
+	// Pick the narrowest bound column to drive indexed lookup via quotByCol.
+	var cands map[canonFactKey]struct{}
+	bestCol := -1
+	bestLen := 1 << 30
+	for col := uint8(0); col < atom.Arity; col++ {
+		vIdx := atom.Vars[col]
+		if (ms.bound & (1 << vIdx)) != 0 {
+			cid := e.forest.find(ms.vars[vIdx])
+			if cid == InvalidClass {
+				return
+			}
+			m := e.quotByCol[relColKey{rel: atom.Rel, col: col, cid: cid}]
+			if len(m) == 0 {
+				return
+			}
+			if len(m) < bestLen {
+				bestLen = len(m)
+				bestCol = int(col)
+				cands = m
+			}
+		}
+	}
+
 	if bestCol >= 0 {
 		for ck := range cands {
 			if bucket := byRel[ck]; len(bucket) > 0 {
@@ -4252,7 +4295,8 @@ func (e *Engine) executeRuleActions(rIdx int, ms *matchState) {
 			t := e.InternApp(act.Op, ch[:act.Arity]...)
 			derivRank := curPrem + 1
 			kb := e.appendDerivDedupKey(dedupBuf[:0], rIdx, aIdx, ActionSkolem, t, 0, FactKey{}, 0, 0, ms)
-			if existing, dup := e.derivDedup[string(kb)]; dup && e.derivs[existing].alive {
+			kh := hashDedupBytes(kb)
+			if existing, dup := e.findDerivDedup(kh, kb); dup {
 				if derivRank < e.derivs[existing].rank {
 					dTerms := append(dTermsBuf[:0], extraTerms...)
 					dTerms = append(dTerms, ch[:act.Arity]...)
@@ -4269,10 +4313,9 @@ func (e *Engine) executeRuleActions(rIdx int, ms *matchState) {
 					ruleIdx:   rIdx,
 					actionIdx: aIdx,
 					rank:      derivRank,
-					dedupKey:  string(kb),
 					headKind:  ActionSkolem,
 					headTerm:  t,
-				}, dTerms, ms.facts, ms.eqPairs, ms.attrs, ms.latGuards)
+				}, kh, kb, dTerms, ms.facts, ms.eqPairs, ms.attrs, ms.latGuards)
 				if e.termSkolems[t] == nil {
 					e.termSkolems[t] = make(map[DerivID]struct{})
 				}
@@ -4298,7 +4341,8 @@ func (e *Engine) executeRuleActions(rIdx int, ms *matchState) {
 			effPrem := maxU32(curPrem, maxU32(e.termRank[p.A], e.termRank[p.B]))
 			derivRank := effPrem + 1
 			kb := e.appendDerivDedupKey(dedupBuf[:0], rIdx, aIdx, ActionUnion, p.A, p.B, FactKey{}, 0, 0, ms)
-			if existing, dup := e.derivDedup[string(kb)]; dup && e.derivs[existing].alive {
+			kh := hashDedupBytes(kb)
+			if existing, dup := e.findDerivDedup(kh, kb); dup {
 				if derivRank < e.derivs[existing].rank {
 					dTerms := append(dTermsBuf[:0], extraTerms...)
 					dTerms = append(dTerms, p.A, p.B)
@@ -4310,7 +4354,10 @@ func (e *Engine) executeRuleActions(rIdx int, ms *matchState) {
 							ex.headEdge0 = eid
 							ex.hasHeadEdge0 = true
 						} else {
-							ex.headEdges = append(ex.headEdges, eid)
+							if e.derivExtraEdges == nil {
+								e.derivExtraEdges = make(map[DerivID][]EdgeID)
+							}
+							e.derivExtraEdges[existing] = append(e.derivExtraEdges[existing], eid)
 						}
 						e.pendingUnions = append(e.pendingUnions, eid)
 					}
@@ -4324,9 +4371,8 @@ func (e *Engine) executeRuleActions(rIdx int, ms *matchState) {
 				ruleIdx:   rIdx,
 				actionIdx: aIdx,
 				rank:      derivRank,
-				dedupKey:  string(kb),
 				headKind:  ActionUnion,
-			}, dTerms, ms.facts, ms.eqPairs, ms.attrs, ms.latGuards)
+			}, kh, kb, dTerms, ms.facts, ms.eqPairs, ms.attrs, ms.latGuards)
 			eid := e.allocRuleEdge(p.A, p.B, derivRank, did, r.Name)
 			e.derivs[did].headEdge0 = eid
 			e.derivs[did].hasHeadEdge0 = true
@@ -4355,7 +4401,8 @@ func (e *Engine) executeRuleActions(rIdx int, ms *matchState) {
 			}
 			derivRank := effPrem + 1
 			kb := e.appendDerivDedupKey(dedupBuf[:0], rIdx, aIdx, ActionFact, 0, 0, fk, 0, 0, ms)
-			if existing, dup := e.derivDedup[string(kb)]; dup && e.derivs[existing].alive {
+			kh := hashDedupBytes(kb)
+			if existing, dup := e.findDerivDedup(kh, kb); dup {
 				if derivRank < e.derivs[existing].rank {
 					dTerms := append(dTermsBuf[:0], extraTerms...)
 					dTerms = append(dTerms, fk.Args[:act.Arity]...)
@@ -4373,10 +4420,9 @@ func (e *Engine) executeRuleActions(rIdx int, ms *matchState) {
 				ruleIdx:   rIdx,
 				actionIdx: aIdx,
 				rank:      derivRank,
-				dedupKey:  string(kb),
 				headKind:  ActionFact,
 				headFact:  fk,
-			}, dTerms, ms.facts, ms.eqPairs, ms.attrs, ms.latGuards)
+			}, kh, kb, dTerms, ms.facts, ms.eqPairs, ms.attrs, ms.latGuards)
 			if e.factSupports[fk] == nil {
 				e.factSupports[fk] = e.allocDerivSet()
 			}
@@ -4433,7 +4479,8 @@ func (e *Engine) executeRuleActions(rIdx int, ms *matchState) {
 			}
 			derivRank := effPrem + 1
 			kb := e.appendDerivDedupKey(dedupBuf[:0], rIdx, aIdx, ActionLat, target, RawID(act.Lat), FactKey{}, bits, 0, ms)
-			if existing, dup := e.derivDedup[string(kb)]; dup && e.derivs[existing].alive {
+			kh := hashDedupBytes(kb)
+			if existing, dup := e.findDerivDedup(kh, kb); dup {
 				if derivRank < e.derivs[existing].rank {
 					dTerms := append(dTermsBuf[:0], extraTerms...)
 					dTerms = append(dTerms, target)
@@ -4456,12 +4503,11 @@ func (e *Engine) executeRuleActions(rIdx int, ms *matchState) {
 				ruleIdx:    rIdx,
 				actionIdx:  aIdx,
 				rank:       derivRank,
-				dedupKey:   string(kb),
 				headKind:   ActionLat,
 				headLat:    act.Lat,
 				headTarget: target,
 				headBits:   bits,
-			}, dTerms, ms.facts, ms.eqPairs, ms.attrs, guards)
+			}, kh, kb, dTerms, ms.facts, ms.eqPairs, ms.attrs, guards)
 			prevClassLat := e.LatticeValue(act.Lat, target)
 			if e.vertexDerivedLats[target][act.Lat] == nil {
 				e.vertexDerivedLats[target][act.Lat] = make(map[DerivID]uint64)
@@ -4626,8 +4672,183 @@ func (e *Engine) updateDerivWitness(
 	e.indexDeriv(did)
 }
 
+func hashDedupBytes(b []byte) uint64 {
+	const offset64 = 14695981039346656037
+	const prime64 = 1099511628211
+	h := uint64(offset64)
+	i := 0
+	for ; i+8 <= len(b); i += 8 {
+		h ^= binary.LittleEndian.Uint64(b[i:])
+		h *= prime64
+	}
+	for ; i < len(b); i++ {
+		h ^= uint64(b[i])
+		h *= prime64
+	}
+	h ^= h >> 33
+	h *= 0xff51afd7ed558ccd
+	h ^= h >> 33
+	return h
+}
+
+func (e *Engine) findDerivDedup(h uint64, kb []byte) (DerivID, bool) {
+	nb := len(e.derivDedupBuckets)
+	if nb == 0 {
+		return 0, false
+	}
+	slot := h & uint64(nb-1)
+	for idx := e.derivDedupBuckets[slot]; idx != 0; {
+		did := DerivID(idx - 1)
+		d := &e.derivs[did]
+		if d.dedupHash == h && int(d.dedupKeyLen) == len(kb) && d.alive {
+			off := d.dedupKeyOff
+			if bytes.Equal(e.derivKeyPool[off:off+d.dedupKeyLen], kb) {
+				return did, true
+			}
+		}
+		idx = d.dedupNext
+	}
+	return 0, false
+}
+
+func (e *Engine) growDerivDedup() {
+	newCap := len(e.derivDedupBuckets) * 2
+	if newCap < 64 {
+		newCap = 64
+	}
+	newBuckets := make([]uint32, newCap)
+	mask := uint64(newCap - 1)
+	for _, head := range e.derivDedupBuckets {
+		for idx := head; idx != 0; {
+			d := &e.derivs[idx-1]
+			next := d.dedupNext
+			slot := d.dedupHash & mask
+			d.dedupNext = newBuckets[slot]
+			newBuckets[slot] = idx
+			idx = next
+		}
+	}
+	e.derivDedupBuckets = newBuckets
+}
+
+func (e *Engine) insertDerivDedup(did DerivID, h uint64, kb []byte) {
+	if len(e.derivDedupBuckets) == 0 {
+		e.derivDedupBuckets = make([]uint32, 64)
+	} else if e.derivDedupCount*2 >= len(e.derivDedupBuckets) {
+		e.growDerivDedup()
+	}
+	off := uint32(len(e.derivKeyPool))
+	e.derivKeyPool = append(e.derivKeyPool, kb...)
+	d := &e.derivs[did]
+	d.dedupHash = h
+	d.dedupKeyOff = off
+	d.dedupKeyLen = uint32(len(kb))
+	slot := h & uint64(len(e.derivDedupBuckets)-1)
+	d.dedupNext = e.derivDedupBuckets[slot]
+	e.derivDedupBuckets[slot] = uint32(did) + 1
+	e.derivDedupCount++
+}
+
+func (e *Engine) deleteDerivDedup(did DerivID) {
+	nb := len(e.derivDedupBuckets)
+	if nb == 0 {
+		return
+	}
+	target := uint32(did) + 1
+	slot := e.derivs[did].dedupHash & uint64(nb-1)
+	prev := uint32(0)
+	for idx := e.derivDedupBuckets[slot]; idx != 0; {
+		d := &e.derivs[idx-1]
+		if idx == target {
+			if prev == 0 {
+				e.derivDedupBuckets[slot] = d.dedupNext
+			} else {
+				e.derivs[prev-1].dedupNext = d.dedupNext
+			}
+			d.dedupNext = 0
+			e.derivDedupCount--
+			return
+		}
+		prev = idx
+		idx = d.dedupNext
+	}
+}
+
+func (e *Engine) nextTermUseStamp() uint32 {
+	e.termUseStamp++
+	if e.termUseStamp == 0 {
+		clear(e.termUseMark)
+		e.termUseStamp = 1
+	}
+	return e.termUseStamp
+}
+
+func (e *Engine) addTermUse(v RawID, did DerivID, stamp uint32) {
+	if e.termUseMark[v] == stamp {
+		return
+	}
+	e.termUseMark[v] = stamp
+	var idx uint32
+	if e.termUseFree != 0 {
+		idx = e.termUseFree
+		e.termUseFree = e.termUsePool[idx].next
+	} else {
+		if len(e.termUsePool) == 0 {
+			e.termUsePool = append(e.termUsePool, termUseNode{}) // index 0 sentinel
+		}
+		idx = uint32(len(e.termUsePool))
+		e.termUsePool = append(e.termUsePool, termUseNode{})
+	}
+	oldHead := e.termUseHead[v]
+	d := &e.derivs[did]
+	e.termUsePool[idx] = termUseNode{
+		term:      v,
+		deriv:     did,
+		prev:      0,
+		next:      oldHead,
+		derivNext: d.termUseHead,
+	}
+	if oldHead != 0 {
+		e.termUsePool[oldHead].prev = idx
+	}
+	e.termUseHead[v] = idx
+	d.termUseHead = idx
+	e.termUseCount[v]++
+	if e.termUseCount[v] == 1 {
+		e.syncVertexActiveUse(v)
+	}
+}
+
+func (e *Engine) unindexTermUses(did DerivID) {
+	d := &e.derivs[did]
+	for idx := d.termUseHead; idx != 0; {
+		n := &e.termUsePool[idx]
+		nextDeriv := n.derivNext
+		v := n.term
+		prev, next := n.prev, n.next
+		if prev != 0 {
+			e.termUsePool[prev].next = next
+		} else {
+			e.termUseHead[v] = next
+		}
+		if next != 0 {
+			e.termUsePool[next].prev = prev
+		}
+		e.termUseCount[v]--
+		if e.termUseCount[v] == 0 {
+			e.syncVertexActiveUse(v)
+		}
+		e.termUsePool[idx] = termUseNode{next: e.termUseFree}
+		e.termUseFree = idx
+		idx = nextDeriv
+	}
+	d.termUseHead = 0
+}
+
 func (e *Engine) allocDerivWithWitness(
 	d derivRec,
+	dedupHash uint64,
+	dedupKey []byte,
 	terms []RawID,
 	facts []FactKey,
 	eqPairs []UnionPair,
@@ -4637,32 +4858,26 @@ func (e *Engine) allocDerivWithWitness(
 	e.storeDerivWitness(&d, terms, facts, eqPairs, attrs, latGuards)
 	did := DerivID(len(e.derivs))
 	e.derivs = append(e.derivs, d)
-	e.derivDedup[d.dedupKey] = did
+	e.insertDerivDedup(did, dedupHash, dedupKey)
 	e.indexDeriv(did)
 	return did
 }
 
 func (e *Engine) indexDeriv(did DerivID) {
 	d := &e.derivs[did]
-	addTermUse := func(v RawID) {
-		if e.termDerivUses[v] == nil {
-			e.termDerivUses[v] = make(map[DerivID]struct{})
-		}
-		e.termDerivUses[v][did] = struct{}{}
-		e.syncVertexActiveUse(v)
-	}
+	stamp := e.nextTermUseStamp()
 	for _, t := range e.derivTerms(d) {
-		addTermUse(t)
+		e.addTermUse(t, did, stamp)
 		// CE-8: also index on children of matched composite terms!
 		tk := e.terms[t]
 		for i := uint8(0); i < tk.Arity; i++ {
-			addTermUse(tk.Children[i])
+			e.addTermUse(tk.Children[i], did, stamp)
 		}
 	}
 	// CE-9 & CE-13: index on BOTH concrete endpoints of every equality join pair!
 	for _, ep := range e.derivEqPairs(d) {
-		addTermUse(ep.A)
-		addTermUse(ep.B)
+		e.addTermUse(ep.A, did, stamp)
+		e.addTermUse(ep.B, did, stamp)
 	}
 	for _, fk := range e.derivFacts(d) {
 		if e.factDerivUses[fk] == nil {
@@ -4670,7 +4885,7 @@ func (e *Engine) indexDeriv(did DerivID) {
 		}
 		e.factDerivUses[fk][did] = struct{}{}
 		for i := uint8(0); i < fk.Arity; i++ {
-			addTermUse(fk.Args[i])
+			e.addTermUse(fk.Args[i], did, stamp)
 		}
 	}
 	for _, a := range e.derivAttrs(d) {
@@ -4680,7 +4895,7 @@ func (e *Engine) indexDeriv(did DerivID) {
 		e.attrDerivUses[a][did] = struct{}{}
 	}
 	for _, gw := range e.derivLatGuards(d) {
-		addTermUse(gw.anchor)
+		e.addTermUse(gw.anchor, did, stamp)
 		if cid := e.Find(gw.anchor); cid != InvalidClass {
 			if e.latWatchers[gw.lat][cid] == nil {
 				e.latWatchers[gw.lat][cid] = e.allocDerivSet()
@@ -4691,24 +4906,8 @@ func (e *Engine) indexDeriv(did DerivID) {
 }
 
 func (e *Engine) unindexDeriv(did DerivID) {
+	e.unindexTermUses(did)
 	d := &e.derivs[did]
-	delTermUse := func(v RawID) {
-		if m := e.termDerivUses[v]; m != nil {
-			delete(m, did)
-		}
-		e.syncVertexActiveUse(v)
-	}
-	for _, t := range e.derivTerms(d) {
-		delTermUse(t)
-		tk := e.terms[t]
-		for i := uint8(0); i < tk.Arity; i++ {
-			delTermUse(tk.Children[i])
-		}
-	}
-	for _, ep := range e.derivEqPairs(d) {
-		delTermUse(ep.A)
-		delTermUse(ep.B)
-	}
 	for _, fk := range e.derivFacts(d) {
 		if m := e.factDerivUses[fk]; m != nil {
 			delete(m, did)
@@ -4716,9 +4915,6 @@ func (e *Engine) unindexDeriv(did DerivID) {
 				delete(e.factDerivUses, fk)
 				e.freeDerivSet(m)
 			}
-		}
-		for i := uint8(0); i < fk.Arity; i++ {
-			delTermUse(fk.Args[i])
 		}
 	}
 	for _, a := range e.derivAttrs(d) {
@@ -4731,7 +4927,6 @@ func (e *Engine) unindexDeriv(did DerivID) {
 		}
 	}
 	for _, gw := range e.derivLatGuards(d) {
-		delTermUse(gw.anchor)
 		if cid := e.Find(gw.anchor); cid != InvalidClass {
 			if m := e.latWatchers[gw.lat][cid]; m != nil {
 				delete(m, did)
