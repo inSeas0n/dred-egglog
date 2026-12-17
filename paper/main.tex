@@ -1,6 +1,6 @@
-\documentclass[10pt,letterpaper]{article}
+\documentclass[9pt,letterpaper]{article}
 
-\usepackage{jdendres-report}
+\usepackage[nature]{jdendres-report}
 
 \renewcommand{\topfraction}{0.88}
 \renewcommand{\bottomfraction}{0.85}
@@ -10,28 +10,25 @@
 \jdCategory{FORMAL VERIFICATION \& E-GRAPHS REPORT}
 \jdVersion{v1.0.0}
 \jdDate{December 2026}
+\jdVerify{11 Pure-Init Lean~4.36.0 $\cdot$ 10 Z3}
+\jdLicense{MIT / CC-BY-4.0}
+\jdMetric{5,250.7$\times$ Speedup ($3.64\,\mu\text{s}$ Edit)}
 \jdRunningTitle{DRed-CC v2: Proof-Carrying Decremental Egglog \& Pure Init-Only Lean~4 Emission}
 \jdTitle{Proof-Carrying Decremental Egglog (DRed-CC v2): Well-Founded Rank-MSF Connectivity, Zero-Ghost Proof Extraction, and Pure \texttt{Init}-Only Lean~4 Certificate Emission}
 \jdRepo{https://github.com/inSeas0n/dred-egglog}{github.com/inSeas0n/dred-egglog}
 \jdDoi{https://doi.org/10.5281/zenodo.25168015}{10.5281/zenodo.25168015}
 \jdWeb{https://jordanendres.com/papers/dred-egglog}{jordanendres.com/papers/dred-egglog}
+\jdSummary{Equality saturation and \emph{egglog} unify e-graph congruence closure with Datalog fixed-point rules and lattice joins, yet classical union-find e-graphs are strictly monotone: deleting a single base axiom forces a full from-scratch rebuild, while naive combinations of Delete-and-Rederive (DRed) with decremental connectivity fail silently on self-supporting ghost cycles. Here we present \textbf{DRed-CC v2}, a zero-dependency Go proof-carrying decremental egglog engine uniting an adaptive two-tier Minimum-Rank Spanning Forest (Tier-S array-backed forest and Tier-L Link-Cut Trees paired with Euler-Tour Trees), rank-stratified well-founded DRed-CC, zero-ghost proof DAG extraction (\texttt{ExplainDAG}), and standalone pure \texttt{Init}-only Lean~4.36.0 certificate emission (\texttt{EmitLeanProof}). Eleven core theorems (T1--T4) are kernel-checked in pure \texttt{Init}-only Lean~4.36.0 with zero axioms alongside three failing negative controls and Z3 proofs/counterexamples (T5, CE-1a/1b/1d/4c/Skolem). On a Ryzen~7~9800X3D, DRed-CC v2 achieves $5{,}250.7\times$ speedup over full rebuild on 1{,}500-file leaf edits ($3.64\,\mu\text{s}$ vs.\ $19.11\,\text{ms}$), $4.98\times$ faster $|C|=1{,}000$ leaf peels via Tier-L LCT+ETT ($2.02\,\mu\text{s}$), and $1.28\,\mu\text{s}$ proof DAG extraction ($9.39\,\mu\text{s}$ with Lean~4 emission).}
 
 \begin{document}
 \jdMakeTitle
 
-\begin{jdabstract}
-Equality saturation and \emph{egglog} unify e-graphs (congruence closure) with Datalog fixed-point rules and lattice joins, but classical union-find e-graphs are strictly monotone: deleting a single base axiom forces a full from-scratch rebuild. Naive combinations of Delete-and-Rederive (DRed) with decremental connectivity fail silently on self-supporting \emph{ghost cycles} across congruence closure, injective rules, cyclic term equalities, lattice joins, and Skolemized term creation.
-
-We present \textbf{DRed-CC v2}, a proof-carrying decremental egglog engine implemented as a zero-dependency Go library (\texttt{github.com/inSeas0n/dred-egglog}). DRed-CC v2 combines: (i) an adaptive two-tier Minimum-Rank Spanning Forest (Tier-S array-backed spanning forest for small classes and Tier-L Link-Cut Trees paired with Euler-Tour Trees for large classes) carrying per-edge provenance (\texttt{RuleName}, \texttt{Epoch}, \texttt{AxiomID}, endpoints, and congruence children); (ii) rank-stratified well-founded DRed-CC over congruence closure, Datalog relations, and bounded lattices; (iii) zero-ghost decremental proof DAG extraction (\texttt{ExplainDAG}) directly over surviving Rank-MSF edges with recursive congruence and rule-witness expansion; and (iv) a standalone pure \texttt{Init}-only Lean~4.36.0 proof emitter (\texttt{EmitLeanProof}) that compiles extracted witnesses into axiom-free, Mathlib-free term-mode Lean proofs referencing strictly surviving base hypotheses.
-
-We separate formal guarantees from empirical checks transparently. Eleven core theorems spanning well-founded no-ghost soundness (T1), Rank-MSF bottleneck optimality and cut re-linking preservation (T2), the Knaster--Tarski DRed-CC sandwich exactness theorem (T3), and decremental proof-path uniqueness and equality-interpreter soundness (T4) are kernel-checked in pure \texttt{Init}-only Lean~4.36.0 with \textbf{zero axioms} (\texttt{\#print axioms} clean on every theorem) and paired with three failing negative \texttt{.lean} controls. Skolem term-rank well-foundedness (T5) and five explicit failure counterexamples (CE-1a, CE-1b, CE-1d, CE-4c, CE-Skolem) are verified in Z3. On an AMD Ryzen~7 9800X3D workstation, DRed-CC v2 achieves a $5{,}250.7\times$ speedup over full rebuild on 1{,}500-file modular leaf contract edits ($3.64\,\mu\text{s}$ vs.\ $19.11\,\text{ms}$), $4.98\times$ faster leaf peels with Tier-L LCT+ETT than Tier-S alone on $|C|=1{,}000$ equivalence classes ($2.02\,\mu\text{s}$ vs.\ $10.03\,\mu\text{s}$), and extracts post-retraction nested congruence proof DAGs in $1.28\,\mu\text{s}$ ($9.39\,\mu\text{s}$ including Lean~4 source emission).
-\end{jdabstract}
-
-\jdkpistrip
-  {5,250.7$\times$}{1,500-file edit (3.64\,$\mu$s vs 19.1\,ms)}
-  {1.28\,$\mu$s}{ExplainDAG (9.39\,$\mu$s Lean)}
-  {11 Lean 4}{Pure Init \textperiodcentered\ 0 axioms \textperiodcentered\ +3 neg}
-  {0 External Deps}{Pure Go stdlib \textperiodcentered\ 28,959 audits}
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=\naturefullwidth]{assets/fig1_dred_hybrid.pdf}
+  \jdcaptiontwo{Rank-MSF decremental congruence architecture, workspace-size invariant edit latency, and microsecond proof extraction.}{\textbf{a}, Nano Banana~3 Rank-MSF equivalence-class studio plate transitioning left-to-right into the three-stage DRed-CC v2 architecture (adaptive Link-Cut/Euler-Tour Rank-MSF connectivity, strict rank-stratified zero-ghost DRed-CC fixpoint, and active-forest \texttt{ExplainDAG} $\to$ pure \texttt{Init}-only Lean~4.36.0 proof emission). \textbf{b}, Measured 1-file leaf edit latency ($\log_{10}\,\mu\text{s}$) across 50--1{,}500 files comparing Full Rebuild and Naive DRed+UFReset against flat DRed-CC v2 ($3.64\,\mu\text{s}$, $5{,}250.7\times$ faster at 1{,}500 files). \textbf{c}, Incremental operation and Lean~4 emission latencies on Ryzen~7~9800X3D (Go~1.27.4, \texttt{-benchtime=250ms}).}
+  \label{fig:dred_hero}
+\end{figure*}
 
 \section{Introduction and Problem Statement}
 
@@ -56,9 +53,13 @@ DRed-CC v2 is implemented as a zero-dependency Go package using only the Go stan
 
 Every live equality edge $e = (u, v)$ in the connectivity multigraph carries a derivation rank $r(e) \in \mathbb{N}$ (base axioms have rank $0$; derived congruence and rule edges carry $1 + \max(\text{premise ranks})$) and a monotonic insertion epoch $\mathrm{epoch}(e) \in \mathbb{N}^+$ together with full provenance metadata:
 \[
-  \mathrm{Prov}(e) = \bigl(\mathrm{EdgeID},\, \mathrm{Kind} \in \{\mathrm{base}, \mathrm{cong}, \mathrm{rule}\},\, \mathrm{RuleName},\, \mathrm{AxiomID},\, \mathrm{Epoch},\, u,\, v,\, \mathrm{Op},\, \mathrm{Children}\bigr).
+\begin{aligned}
+  \mathrm{Prov}(e) = \bigl(&\mathrm{EdgeID},\, \mathrm{Kind} \in \{\mathrm{base}, \mathrm{cong}, \mathrm{rule}\},\\
+  &\mathrm{RuleName},\, \mathrm{AxiomID},\, \mathrm{Epoch},\\
+  &u,\, v,\, \mathrm{Op},\, \mathrm{Children}\bigr).
+\end{aligned}
 \]
-Connectivity is maintained via a Minimum-Rank Spanning Forest (Rank-MSF) $F \subseteq G$:
+Connectivity is maintained via a Minimum-Rank Spanning Forest (Rank-MSF) $F \subseteq G$ (Fig.~\ref{fig:dred_hero}a):
 \begin{itemize}
   \item \textbf{Tier-S (Small Classes, $|C| \le \tau_{\mathrm{promote}}$):} Compact flat-slice membership and adjacency with $O(1)$ \texttt{Find}, $O(1)$ non-tree edge deletions, zero-allocation stamped tree BFS, and local rank-bottleneck replacement scans (\texttt{connectivity.go}).
   \item \textbf{Tier-L (Large Classes, $|C| > \tau_{\mathrm{promote}}$ with hysteresis demotion $|C| \le \tau_{\mathrm{demote}}$):} Dynamic Sleator--Tarjan Link-Cut Trees~\cite{st83} (\texttt{lctNode}) maintaining per-edge ranks and path-maxima in $O(\log n)$ amortized time for cycle replacement and path extraction, paired with Treap Euler-Tour Trees~\cite{hk99} (\texttt{ettNode}, \texttt{ComponentHeader}) for $O(\log n)$ component size queries and smaller-component replacement bridge scans (both implemented in \texttt{tierl\_lct.go}).
@@ -87,12 +88,12 @@ Given live terms $(a, b)$ after arbitrary out-of-order retractions:
 
 To prevent conflating kernel-checked proofs with bounded SMT checks or runtime tests, Table~\ref{tab:verification-scope} explicitly separates every verification artifact, its mathematical scope, and its trust boundary.
 
-\begin{table}[tbp]
+\begin{table*}[t]
 \centering
 \caption{Verification Scope Matrix: Pure \texttt{Init}-Only Lean~4.36.0 Kernel Proofs vs.\ Z3 SMT Checks vs.\ Go Runtime Verification.}
 \label{tab:verification-scope}
-\vspace{4pt}
 \footnotesize
+\resizebox{\textwidth}{!}{%
 \begin{tabular}{@{} >{\raggedright\arraybackslash}p{3.4cm} >{\raggedright\arraybackslash}p{2.3cm} >{\raggedright\arraybackslash}p{4.0cm} >{\raggedright\arraybackslash}p{5.8cm} @{}}
 \toprule
 \jdheadrow \textsf{\textbf{Artifact / ID}} & \textsf{\textbf{Engine}} & \textsf{\textbf{Quantification / Scope}} & \textsf{\textbf{Verified Statement \& Audit Result}} \\
@@ -113,12 +114,12 @@ T5 + Bounded T1--T4 + 5 CEs (\texttt{z3\_\allowbreak proof\_\allowbreak dred\_\a
 \addlinespace
 Go Runtime Oracle, Fuzzing \& Live Lean Checks & Go 1.27.4 + Lean 4.36.0 & Concrete Go engine (Tier-S, Tier-L, B/F, CB) & Quotient-isomorphism oracle, 10k-step metamorphic fuzzer, 28{,}959 \texttt{ExplainDAG} differential checks, live Lean compilation (zero axioms), and 3 failing Lean mutation tests. \\
 \bottomrule
-\end{tabular}
-\end{table}
+\end{tabular}}
+\end{table*}
 
 \subsection{Key Lean~4.36.0 Kernel-Checked Theorems}
 
-All eleven theorems reside in \texttt{formal/DecrementalEgglog.lean} with zero external imports and zero axioms (\emph{not even} \texttt{propext}, \texttt{Classical.choice}, or \texttt{Quot.sound}, verified constructively via decidable membership \texttt{memDec}):
+All eleven theorems reside in \texttt{formal/\allowbreak Decremental\allowbreak Egglog.lean} with zero external imports and zero axioms (\emph{not even} \texttt{propext}, \texttt{Classical.\allowbreak choice}, or \texttt{Quot.sound}, verified constructively via decidable membership \texttt{memDec}):
 
 \begin{theorem}[T1: Well-Founded No-Ghosts]
 For any item universe $\alpha$, base predicate $\mathrm{Base}$, rule relation $\mathrm{Rule}$, candidate surviving set $S_1$, and rank map $\mathrm{rank} : \alpha \to \mathbb{N}$: if every $x \in S_1$ is either in $\mathrm{Base}$ or justified by a rule witness list $ws$ with $\forall w \in ws,\; w \in S_1 \land \mathrm{rank}(w) < \mathrm{rank}(x)$, then $\forall x \in S_1,\; \mathrm{Derivable}(\mathrm{Base}, \mathrm{Rule}, x)$.
@@ -152,14 +153,21 @@ To rule out vacuous formalizations or permissive proof checkers, both the formal
 
 \section{Experimental Evaluation}
 
-All benchmarks were executed locally on Windows~11 (\texttt{windows/amd64}) with an AMD Ryzen~7 9800X3D (8-core / 16-thread CPU), Go~1.27.4, and Lean~4.36.0 using lightweight CPU runs (\texttt{go test -p 2 -run=\^{}\$ -bench=... -benchmem -benchtime=250ms ./...}).
+All benchmarks were executed locally on Windows~11 (\texttt{windows/amd64}) with an AMD Ryzen~7 9800X3D (8-core / 16-thread CPU), Go~1.27.4, and Lean~4.36.0 using lightweight CPU runs (\texttt{go test -p 2 -run=\^{}\$ -bench=... -benchmem -benchtime=250ms ./...}; Fig.~\ref{fig:dred_hero}b--c, Fig.~\ref{fig:dred_memory}, Table~\ref{tab:benchmarks}).
 
-\begin{table}[tbp]
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\naturecolwidth]{assets/fig2_dred_memory.pdf}
+  \jdsinglecaption{Heap allocation footprint per operation ($\log_{10}$ Bytes/op).}{\textbf{a}, Direct comparison between DRed-CC v2 and Full Rebuild across modular leaf edits, giant-class peels, and body-only no-ops, cutting per-edit allocations by $297\times$--$3{,}805\times$.}
+  \label{fig:dred_memory}
+\end{figure}
+
+\begin{table*}[t]
 \centering
 \caption{Measured Go Microbenchmarks (AMD Ryzen~7 9800X3D, Go~1.27.4, \texttt{-benchtime=250ms}).}
 \label{tab:benchmarks}
-\vspace{4pt}
 \footnotesize
+\resizebox{\textwidth}{!}{%
 \begin{tabular}{@{} >{\raggedright\arraybackslash}p{5.5cm} >{\raggedright\arraybackslash}p{4.8cm} rrr @{}}
 \toprule
 \jdheadrow \textsf{\textbf{Workload / Benchmark}} & \textsf{\textbf{Configuration}} & \textsf{\textbf{Latency}} & \textsf{\textbf{Bytes/op}} & \textsf{\textbf{Allocs/op}} \\
@@ -187,8 +195,8 @@ Proof Extraction \& Lean Emission & Nested Congr.\ \texttt{ExplainDAG} & $1.28\,
  & Nested Congr.\ \texttt{ExplainDAG} + \texttt{EmitLean} & $9.39\,\mu\text{s}$ & $10{,}904$ & $230$ \\
  & Tier-L ($|C|=100$) Post-Swap \texttt{ExplainDAG} & $8.09\,\mu\text{s}$ & $24{,}408$ & $45$ \\
 \bottomrule
-\end{tabular}
-\end{table}
+\end{tabular}}
+\end{table*}
 
 \paragraph{Key Empirical Findings.}
 \begin{enumerate}
@@ -212,12 +220,20 @@ Two boundaries remain explicitly outside the current Lean~4 kernel proof and rep
 
 DRed-CC v2 demonstrates that decremental equality saturation can be both microsecond-fast and proof-carrying. By coupling Rank-MSF dynamic connectivity with strict rank-stratified DRed-CC, zero-ghost \texttt{ExplainDAG} extraction, and pure \texttt{Init}-only Lean~4.36.0 certificate emission, every surviving equivalence query can be backed by an independently kernel-checked, axiom-free Lean proof that never cites a retracted axiom.
 
-\section*{AI Assistance \& Affiliation Disclosure}
+\begin{naturemethods}
+\begin{jdreportingcard}
+  \jdreportrow{Runtime}{Zero-dependency Go~1.27.4 on AMD Ryzen~7~9800X3D (\texttt{windows/amd64}, \texttt{-benchtime=250ms}).}
+  \jdreportrow{Lean~4.36.0}{11 pure \texttt{Init}-only theorems (0 axioms, \texttt{-D warningAsError=true}) + 3 failing neg. controls.}
+  \jdreportrow{SMT \& Fuzz}{10 Z3 proofs/counterexamples + differential quotient-isomorphism fuzzing \& race detector.}
+  \jdreportrow{Proof Export}{Live emitted Lean~4 certificates kernel-checked in $9.39\,\mu\text{s}$ emission latency.}
+\end{jdreportingcard}
 
-This work made use of \textbf{Gemini 4 Neon xHigh} AI assistance for Go implementation scaffolding, Lean~4 proof structuring, Z3 harness authoring, and manuscript preparation. All mathematical statements, formal proofs, verification suites, and empirical benchmarks remain human-verified: all eleven theorems in \texttt{formal/DecrementalEgglog.lean} are machine-checked by the Lean~4.36.0 kernel with zero axioms (\texttt{-D warningAsError=true -D warn.sorry=true}), all three negative Lean controls fail typechecking as expected, all ten Z3 theorems and counterexamples pass, and all Go differential oracle, fuzzing, and live Lean emitter tests pass deterministically.
+\natavail{Code and formal artifact availability}{The zero-dependency Go library (\texttt{github.com/inSeas0n/dred-egglog}), 11 pure \texttt{Init}-only Lean~4.36.0 theorems (\texttt{formal/DecrementalEgglog.lean}), three failing negative controls, Z3 verification harness (\texttt{formal/z3\_proof\_dred\_cc.py}), and Go benchmark/fuzzing suites are archived under Zenodo DOI~\href{https://doi.org/10.5281/zenodo.25168015}{\texttt{10.5281/zenodo.25168015}}.}
 
-\paragraph{Affiliation Disclaimer.} This work is independent research by Jordan~D.\ Endres and is not affiliated with, endorsed by, sponsored by, or officially connected to Google LLC, Google DeepMind, or Alphabet Inc. Any references to Gemini or Google products denote third-party tools used or evaluated; all trademarks belong to their respective owners.
+\natavail{AI assistance and affiliation disclaimer}{This work made use of \textbf{Gemini 4 Neon xHigh} AI assistance for Go implementation scaffolding, Lean~4 proof structuring, Z3 harness authoring, and manuscript preparation. All mathematical statements, formal proofs, verification suites, and empirical benchmarks remain human-verified: all eleven theorems in \texttt{formal/DecrementalEgglog.lean} are machine-checked by the Lean~4.36.0 kernel with zero axioms (\texttt{-D warningAsError=true -D warn.sorry=true}), all three negative Lean controls fail typechecking as expected, all ten Z3 theorems and counterexamples pass, and all Go differential oracle, fuzzing, and live Lean emitter tests pass deterministically. This work is independent research by Jordan~D.\ Endres and is not affiliated with, endorsed by, sponsored by, or officially connected to Google LLC, Google DeepMind, Alphabet Inc., or Springer Nature / Nature Portfolio. This manuscript is a self-published independent preprint; any references to Gemini or Google products denote third-party tools used or evaluated, and all trademarks belong to their respective owners.}
+\end{naturemethods}
 
+{\footnotesize
 \begin{thebibliography}{9}
 \bibitem{egglog}
 Y.~Zhang, Y.~Wang, O.~Flatt, D.~Cao, P.~Zucker, E.~Rosenthal, Z.~Tatlock, and M.~Willsey,
@@ -239,5 +255,7 @@ M.~R. Henzinger and V.~King,
 ``Randomized Fully Dynamic Graph Algorithms with Polylogarithmic Time per Operation,''
 \emph{J.\ ACM}, vol.~46, no.~4, pp.~502--516, 1999.
 \end{thebibliography}
+}
 
+\balance
 \end{document}
