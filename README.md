@@ -8,7 +8,7 @@
 
 <p align="center">
   <a href="https://github.com/inSeas0n/dred-egglog/releases/tag/v1.1.0"><img src="https://img.shields.io/github/v/release/inSeas0n/dred-egglog?style=flat-square&color=3085ff&label=Release" alt="Release v1.1.0"></a>
-  <a href="https://doi.org/10.5281/zenodo.25168015"><img src="https://img.shields.io/badge/v1.0.0_DOI-10.5281%2Fzenodo.25168015-3085ff?style=flat-square" alt="v1.0.0 DOI"></a>
+  <a href="https://doi.org/10.5281/zenodo.25316871"><img src="https://img.shields.io/badge/v1.1.0_DOI-10.5281%2Fzenodo.25316871-3085ff?style=flat-square" alt="v1.1.0 DOI"></a>
   <a href="https://github.com/inSeas0n/dred-egglog/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/inSeas0n/dred-egglog/ci.yml?branch=main&style=flat-square&label=CI" alt="CI"></a>
   <a href="LICENSE-MIT"><img src="https://img.shields.io/badge/License-MIT_%2F_CC--BY--4.0-30b89b?style=flat-square" alt="Licenses: MIT and CC-BY-4.0"></a>
   <a href="https://jordanendres.com/systems#dred-egglog"><img src="https://img.shields.io/badge/Hub-jordanendres.com-7472fe?style=flat-square" alt="Systems Hub"></a>
@@ -80,7 +80,7 @@ sha256sum -c SHA256SUMS.txt
 - **Technical Preprint & Agent Index:** [`paper/main.tex`](paper/main.tex) · [7-Page Preprint PDF](https://jordanendres.com/papers/dred-egglog.pdf) · [`llms.txt`](llms.txt) · [`AGENTS.md`](AGENTS.md) · [`SHA256SUMS.txt`](SHA256SUMS.txt) · Concept DOI [`10.5281/zenodo.25168014`](https://doi.org/10.5281/zenodo.25168014).
 
 <details>
-<summary>BibTeX Citation (dred-egglog v1.0.0)</summary>
+<summary>BibTeX Citation (dred-egglog v1.1.0)</summary>
 
 ```bibtex
 @software{endres2026dredegglog,
@@ -88,10 +88,10 @@ sha256sum -c SHA256SUMS.txt
   title        = {Proof-Carrying Decremental Egglog (DRed-CC v2): Well-Founded Rank-MSF Connectivity, Zero-Ghost Proof Extraction, and Pure Init-Only Lean 4 Certificate Emission},
   year         = {2026},
   month        = dec,
-  version      = {1.0.0},
+  version      = {1.1.0},
   publisher    = {Zenodo},
-  doi          = {10.5281/zenodo.25168015},
-  url          = {https://doi.org/10.5281/zenodo.25168015}
+  doi          = {10.5281/zenodo.25316871},
+  url          = {https://doi.org/10.5281/zenodo.25316871}
 }
 ```
 

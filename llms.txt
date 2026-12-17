@@ -1,7 +1,7 @@
 # dred-egglog (v1.1.0) — Machine Discovery Card (llms.txt)
 # Author: Jordan D. Endres (ORCID: https://orcid.org/0009-0007-1081-324X) | Hub: https://github.com/inSeas0n
 # Repo: https://github.com/inSeas0n/dred-egglog | Showcase: https://jordanendres.com/systems#dred-egglog
-# Version DOI: https://doi.org/10.5281/zenodo.25168015 | Concept DOI: https://doi.org/10.5281/zenodo.25168014
+# Version DOI: https://doi.org/10.5281/zenodo.25316871 | Concept DOI: https://doi.org/10.5281/zenodo.25168014
 # Pillar: Pillar III (Formal Synthesis & Local-First Tooling) | Licenses: MIT, CC-BY-4.0
 # Epistemic Tiers: LEAN_KERNEL, Z3_SMT, EMPIRICAL_BENCH
 # Affiliation Disclaimer: Independent research by Jordan D. Endres; not affiliated with or endorsed by Google LLC or Google DeepMind.
