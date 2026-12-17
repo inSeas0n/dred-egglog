@@ -44,6 +44,9 @@ func sanitizeLeanComment(s string) string {
 }
 
 func termIdent(id RawID) string {
+	if IsSyntheticRaw(id) {
+		return fmt.Sprintf("synth_%d", id&^SyntheticRawBit)
+	}
 	return fmt.Sprintf("t_%d", id)
 }
 

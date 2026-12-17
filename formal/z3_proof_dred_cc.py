@@ -344,6 +344,75 @@ def falsify_ce_skolem_term_rank_inversion() -> None:
     verify_counterexample_sat("CE-Skolem: Omitting termRank from congRank admits rank-inverted Skolem ghost cycle", s)
 
 
+def proof_t6_strict_superior_extraction_no_ghost_costs() -> None:
+    """
+    Theorem T6 (Z3 Bounded Exhaustive Verification):
+    For any N=4 e-class active e-graph with arbitrary surviving base leaves and arbitrary
+    unary/binary hyperedges under a strictly-superior cost function (childCost < parentCost),
+    every finite locally-supported cost assignment (`fin[i]`) MUST be finitely derivable
+    from surviving base leaves (`Reach[N][i]`). Negating this (a ghost finite cost on a
+    non-derivable cyclic e-class) is UNSAT.
+    """
+    N = 4
+    s = Solver()
+    base = [Bool(f"t6_base_{i}") for i in range(N)]
+    edge1 = [[Bool(f"t6_e1_{i}_{j}") for j in range(N)] for i in range(N)]
+    edge2 = [[[Bool(f"t6_e2_{i}_{j}_{k}") for k in range(N)] for j in range(N)] for i in range(N)]
+    fin = [Bool(f"t6_fin_{i}") for i in range(N)]
+    cost = [Int(f"t6_cost_{i}") for i in range(N)]
+
+    for i in range(N):
+        s.add(cost[i] >= 0)
+        sup_u = [And(edge1[i][j], fin[j], cost[j] < cost[i]) for j in range(N)]
+        sup_b = [
+            And(edge2[i][j][k], fin[j], fin[k], cost[j] < cost[i], cost[k] < cost[i])
+            for j in range(N)
+            for k in range(N)
+        ]
+        s.add(Implies(fin[i], Or(base[i], Or(sup_u), Or(sup_b))))
+
+    # Exact inductive finite-tree derivability in N rounds
+    reach = [[Bool(f"t6_reach_{r}_{i}") for i in range(N)] for r in range(N + 1)]
+    for i in range(N):
+        s.add(reach[0][i] == base[i])
+    for r in range(N):
+        for i in range(N):
+            step1 = Or([And(edge1[i][j], reach[r][j]) for j in range(N)])
+            step2 = Or(
+                [And(edge2[i][j][k], reach[r][j], reach[r][k]) for j in range(N) for k in range(N)]
+            )
+            s.add(reach[r + 1][i] == Or(reach[r][i], step1, step2))
+
+    # Negated claim: some class sustains a finite ghost cost without any finite derivation
+    s.add(Or([And(fin[i], Not(reach[N][i])) for i in range(N)]))
+    prove_unsat("T6: Strictly-superior CostSupported implies zero ghost cost cycles (N=4 exhaustive)", s)
+
+
+def falsify_ce6_ghost_cost_cycle_without_strict_superiority() -> None:
+    """
+    CE-6: Without strict superiority (allowing 0-cost unary wrapper `cost[i] == cost[j]`) or
+    without Phase-1 support-cone invalidation after retracting leaf `a`, a 2-class mutual cycle
+    C0 = {f(C1)}, C1 = {g(C0)} with zero surviving base leaves sustains finite ghost costs
+    despite having NO finite derivable tree (WITNESS SAT).
+    """
+    s = Solver()
+    base0, base1 = Bool("ce6_base0"), Bool("ce6_base1")
+    fin0, fin1 = Bool("ce6_fin0"), Bool("ce6_fin1")
+    c0, c1 = Int("ce6_c0"), Int("ce6_c1")
+
+    # Retracted base leaves: neither C0 nor C1 has any surviving leaf!
+    s.add(Not(base0), Not(base1))
+    s.add(c0 >= 0, c1 >= 0)
+    # Weakly-superior (non-strict `<=`) local support over cycle C0 <-> C1:
+    s.add(Implies(fin0, Or(base0, And(fin1, c1 <= c0))))
+    s.add(Implies(fin1, Or(base1, And(fin0, c0 <= c1))))
+    # Ghost finite costs survive on BOTH classes despite zero surviving base leaves!
+    s.add(fin0, fin1)
+    verify_counterexample_sat(
+        "CE-6: Non-strict superiority (cost <= parent) admits self-supporting ghost cost cycle", s
+    )
+
+
 if __name__ == "__main__":
     print("=== Z3 Formal Verification & Falsification Suite for Decremental Egglog ===")
     proof_t1_well_founded_no_ghosts()
@@ -351,9 +420,11 @@ if __name__ == "__main__":
     proof_t3_sandwich_theorem()
     proof_t4_min_depth_monotonicity()
     proof_t5_skolem_term_rank_soundness()
+    proof_t6_strict_superior_extraction_no_ghost_costs()
     falsify_ce1a_congruence_rule_cycle()
     falsify_ce1b_pure_congruence_cycle()
     falsify_ce1d_per_edge_exclusion()
     falsify_ce4c_lattice_union_self_lock()
     falsify_ce_skolem_term_rank_inversion()
-    print("=== ALL 10 Z3 CHECKS PASSED (5 UNSAT THEOREMS + 5 SAT COUNTEREXAMPLES) ===")
+    falsify_ce6_ghost_cost_cycle_without_strict_superiority()
+    print("=== ALL 12 Z3 CHECKS PASSED (6 UNSAT THEOREMS + 6 SAT COUNTEREXAMPLES) ===")

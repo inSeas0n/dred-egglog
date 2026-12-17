@@ -421,6 +421,9 @@ type Engine struct {
 
 	// Bounded pool for short-lived small set maps churned during splits, merges, and rebuilds.
 	derivSetPool []map[DerivID]struct{}
+
+	// Attached incremental cost extractors (zero overhead when empty).
+	extractors []*Extractor
 }
 
 const maxSmallMapPool = 4096
@@ -687,6 +690,9 @@ func (e *Engine) resetDerivedState() {
 		e.scratchSeen = make([]uint32, n)
 	}
 	e.scratchStamp = 0
+	if len(e.extractors) > 0 {
+		e.notifyExtractorsReset()
+	}
 }
 
 func (e *Engine) ensureTermSlots(id RawID) {
@@ -2917,6 +2923,9 @@ func (e *Engine) killTermInPhase1(
 	e.termActive[t] = false
 	e.termRank[t] = infRank
 	e.liveTermCount--
+	if len(e.extractors) > 0 {
+		e.notifyExtractorsTermDeactivate(t)
+	}
 	for lat := LatID(0); lat < MaxLattices; lat++ {
 		for idx := e.vertexDerLatHead[t][lat]; idx != 0; {
 			d := &e.derivs[idx-1]
@@ -2941,6 +2950,9 @@ func (e *Engine) handleSplitInPhase1(
 ) {
 	cLarge := cutRes.largeClass
 	cSmall := cutRes.smallClass
+	if len(e.extractors) > 0 {
+		e.notifyExtractorsSplit(cLarge, cSmall, cutRes.smallMembers)
+	}
 
 	// Record suspended higher-rank crossing edges for Phase 2A rescue!
 	*suspendedEdges = append(*suspendedEdges, cutRes.suspendedCrossing...)
@@ -3306,6 +3318,9 @@ func (e *Engine) activateTerm(t RawID, rank uint32) {
 	e.termActive[t] = true
 	e.termRank[t] = rank
 	e.liveTermCount++
+	if len(e.extractors) > 0 {
+		e.notifyExtractorsTermActivate(t, cid)
+	}
 
 	if e.activeTermByOp[tk.Op] == nil {
 		e.activeTermByOp[tk.Op] = make(map[RawID]struct{})
@@ -3801,6 +3816,9 @@ func (e *Engine) handleMergeInPhase3(res addEdgeResult) {
 	e.wcoj.bumpGlobal()
 	keptC := res.keptClass
 	dropC := res.droppedClass
+	if len(e.extractors) > 0 {
+		e.notifyExtractorsMerge(keptC, dropC, res.smallMembers)
+	}
 
 	// Merge latWatchers from dropC -> keptC.
 	for lat := LatID(0); lat < MaxLattices; lat++ {

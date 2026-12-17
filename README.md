@@ -31,8 +31,8 @@
 | **Body-Only No-Op (300 files)** | Full Rebuild: `3,078.6 us` (`525 KB`) | **`0.86 us` (`312 B`, `6` allocs)** | **`3,597×` faster** |
 | **Giant Class Leaf Peel (`\|C\| = 1,000`)** | Full Rebuild: `3,683.0 us` · Tier-S: `10.03 us` | **Tier-L LCT+ETT: `2.02 us` (`887 B`)** | **`1,827.8×` faster** |
 | **Post-Retract Proof + Lean 4 Emission** | — | **`ExplainDAG`: `1.28 us` · `+Emit`: `9.39 us`** | **Zero-ghost surviving edges only** |
-| **Lean 4.36.0 (`Init`-Only) Theorems T1–T4** | — | **11 theorems + 3 failing neg controls** | **`0` axioms (`#print axioms` clean)** |
-| **Z3 5.4.1 Formal + Counterexample Suite** | — | **5 `UNSAT` (incl. T5 Skolem) + 5 `SAT` CEs** | **10/10 verified (`exit 0`)** |
+| **Lean 4 (`Init`-Only) Theorems T1–T4, T6** | — | **15 theorems + 4 failing neg controls** | **`0` axioms (`#print axioms` clean on 4.36 & 4.37)** |
+| **Z3 5.4.1 Formal + Counterexample Suite** | — | **6 `UNSAT` (incl. T5 Skolem, T6 Extract) + 6 `SAT` CEs** | **12/12 verified (`exit 0`)** |
 
 <p align="center">
   <picture>
@@ -57,6 +57,16 @@
 CGO_ENABLED=0 GOAMD64=v4 GOEXPERIMENT=simd go test -count=1 ./...
 ```
 
+## Incremental Proof-Carrying Extraction (`DRed-Extract`)
+
+Attachable zero-overhead `Extractor` instances (`NewExtractor(e, cfg)`) maintain exact minimum monotone tree costs incrementally across arbitrary out-of-order retractions using two-phase **DRed-Extract** (exact reverse support-cone over-invalidation + monotone Knuth-Dijkstra re-derivation, `noscan` flat arenas, `AstSizeCost` / `AstDepthCost` / `WeightedOpCost` with `InfCost` op-forbidding, and fail-closed `ErrNonSuperiorCost` strict-superiority enforcement). `ExplainExtraction(orig)` synthesizes hash-consed optimal expressions (`ExtractedDAG`) and strictly read-only, zero-ghost `ProofDAG`s (`orig = extracted`, using virtual `synth_*` IDs for un-interned composite subterms) that compile directly to pure `Init`-only zero-axiom Lean 4 certificates via `EmitLeanProof` (proved in Lean 4 Theorems **T6a–T6d** + failing negative control `neg_ghost_cost_cycle.lean` + Z3 **T6/CE-6**):
+
+| Extraction Benchmark (Ryzen 7 9800X3D, Go 1.27.4, `CGO_ENABLED=0`) | Full Knuth Rebuild | **Incremental `DRed-Extract`** | Speedup / Notes |
+| :--- | ---: | ---: | :--- |
+| **1-File Leaf Edit + Extract (1,500 files)** | `280.11 us` (`68.4 KB`, `2,107` allocs) | **`4.89 us` (`1,309 B`, `10` allocs)** | **`57.3×` faster** (`52.3×` less alloc) |
+| **Giant Tier-L Peel + Extract (`\|C\| = 1,000`)** | `50.79 us` | **`1.68 us` (`1,204 B`, `9` allocs)** | **`30.2×` faster** (`O(1)` non-best peel) |
+| **Synthesized Post-Retract Proof + Lean 4 Emit** | — | **`ExplainExtraction`: `1.37 us` · `+Emit`: `9.04 us`** | **Read-only `synth_*`, `0` axioms** |
+
 ## 60-Second Quickstart & Verification
 
 ```powershell
@@ -64,9 +74,9 @@ CGO_ENABLED=0 GOAMD64=v4 GOEXPERIMENT=simd go test -count=1 ./...
 go vet ./...
 go test -race -p 2 -parallel 2 -count=1 ./...
 
-# 2. Pure Init-only Lean 4.36.0 theorems (expect exit 0, 0 axioms) & 3 failing negative controls (exit 1)
+# 2. Pure Init-only Lean 4 theorems (expect exit 0, 0 axioms) & 4 failing negative controls (exit 1)
 lean -D warningAsError=true -D warn.sorry=true formal/DecrementalEgglog.lean
-lean formal/neg_retracted_edge.lean; lean formal/neg_non_msf_cycle.lean; lean formal/neg_ghost_cycle_rank.lean
+lean -D warningAsError=true -D warn.sorry=true formal/neg_retracted_edge.lean; lean -D warningAsError=true -D warn.sorry=true formal/neg_non_msf_cycle.lean; lean -D warningAsError=true -D warn.sorry=true formal/neg_ghost_cycle_rank.lean; lean -D warningAsError=true -D warn.sorry=true formal/neg_ghost_cost_cycle.lean
 
 # 3. Z3 formal proof + counterexample suite & SHA-256 manifest audit
 $env:PYTHONUTF8 = '1'; python formal/z3_proof_dred_cc.py

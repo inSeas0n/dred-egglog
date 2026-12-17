@@ -39,12 +39,12 @@ jobs:
           printf '%s\n' "$out"
           axiom_lines="$(printf '%s\n' "$out" | grep -c 'does not depend on any axioms')"
           echo "Zero-axiom theorems verified: $axiom_lines"
-          test "$axiom_lines" -eq 11
+          test "$axiom_lines" -eq 15
           if printf '%s\n' "$out" | grep -q 'depends on axioms:'; then
             echo "ERROR: unexpected axiom dependency detected"
             exit 1
           fi
-          for neg in formal/neg_retracted_edge.lean formal/neg_non_msf_cycle.lean formal/neg_ghost_cycle_rank.lean; do
+          for neg in formal/neg_retracted_edge.lean formal/neg_non_msf_cycle.lean formal/neg_ghost_cycle_rank.lean formal/neg_ghost_cost_cycle.lean; do
             if lean "$neg"; then
               echo "ERROR: negative control $neg unexpectedly passed typechecking"
               exit 1

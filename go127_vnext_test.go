@@ -54,6 +54,8 @@ func TestGo127VNextNoscanStructuralInvariants(t *testing.T) {
 	assertTypeNoPointers(t, reflect.TypeFor[canonFactKey]())
 	assertTypeNoPointers(t, reflect.TypeFor[relSliceKey]())
 	assertTypeNoPointers(t, reflect.TypeFor[bitSpan]())
+	assertTypeNoPointers(t, reflect.TypeFor[supportLink]())
+	assertTypeNoPointers(t, reflect.TypeFor[costHeapEntry]())
 }
 
 func scalarBitsetAndToRef(dst, a, b []uint64) bool {

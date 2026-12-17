@@ -6,7 +6,8 @@ Companion architectural reference to [`../README.md`](../README.md). Formal proo
 
 - **Zero External Go Dependencies:** Pure Go standard library (`go.mod` has zero `require` entries).
 - **Zero-Ghost Decremental Proof Extraction (`ExplainDAG`):** Every edge in the Rank-MSF stores full provenance (`EdgeID`, `Kind`, `RuleName`, `AxiomID`, `Epoch`, endpoints, operator, congruence children). After arbitrary out-of-order retractions (`Retract` / `DeleteFile` / `ApplyFileEdits`), `ExplainDAG(a, b)` extracts a minimal, cycle-free, topologically sorted witness DAG using strictly surviving edges (with recursive rank-bounded congruence and rule-premise expansion), returning `ErrInactiveTerm` for inactive/unknown terms and `ErrDisconnected` when disconnected.
-- **Pure `Init`-Only Lean 4.36.0 Proof Emission (`EmitLeanProof`):** Compiles any extracted `ProofDAG` into a standalone term-mode Lean 4.36.0 certificate (zero Mathlib, zero tactics, zero `sorry`, `#print axioms` clean: `does not depend on any axioms`) over explicit surviving axiom hypotheses via `Eq.refl`, `Eq.symm`, `Eq.trans`, `congrArg`, and `congr`.
+- **Incremental Proof-Carrying E-Graph Extraction (`Extractor` / `ExplainExtraction`):** Attachable zero-overhead `Extractor` instances (`NewExtractor(e, cfg)`) maintain exact minimum tree costs incrementally under arbitrary edits and retractions using two-phase **DRed-Extract** (exact reverse support-cone invalidation + monotone Knuth-Dijkstra re-derivation with strict-superiority enforcement and `InfCost` op-forbidding). `ExplainExtraction(orig)` synthesizes hash-consed optimal expressions (`ExtractedDAG`) and strictly read-only, zero-ghost `ProofDAG`s (`orig = extracted`, using virtual `synth_*` IDs for un-interned composite subterms) that compile directly via `EmitLeanProof` without mutating `Engine`.
+- **Pure `Init`-Only Lean 4 Proof Emission (`EmitLeanProof`):** Compiles any extracted `ProofDAG` (equality or synthesized extraction proof) into a standalone term-mode Lean 4 certificate (zero Mathlib, zero tactics, zero `sorry`, `#print axioms` clean: `does not depend on any axioms`) over explicit surviving axiom hypotheses via `Eq.refl`, `Eq.symm`, `Eq.trans`, `congrArg`, and `congr`.
 
 ## Repository Layout
 
@@ -18,12 +19,13 @@ Companion architectural reference to [`../README.md`](../README.md). Formal proo
 | `buckets.go` | Doubly-linked canonical signature buckets for $`O(1)`$ congruence lookup and removal |
 | `engine.go` | Rank-stratified WF-DRed-CC saturation, `Explain`, `Retract`, `DeleteFile`, `IsEdgeAlive`, `SurvivingBaseAxioms` |
 | `proof.go` | `ExplainDAG`, rank-bounded congruence/rule expansion, `VerifyStructure`, `ValidateProofDAG` |
-| `lean_emit.go` | Pure `Init`-only Lean 4.36.0 emitter (`EmitLeanProof`), `FindLeanBinary`, `VerifyLeanProof` |
-| `proof_explain_test.go` | Diamond retractions, Lean mutation negative controls, CE-1a/1b, Tier-L swaps, differential oracle, fuzz & proof benchmarks |
-| `adversarial_test.go`, `egglog_regression_test.go`, `fuzz_test.go`, `oracle_test.go`, `bench_test.go` | Adversarial CE regressions, quotient-isomorphism differential oracle, 10k-step metamorphic fuzzer & 5-regime benchmarks |
-| `formal/DecrementalEgglog.lean` | Pure `Init`-only Lean 4.36.0 formalization of Theorems T1, T2, T3, T4 (11 theorems, zero axioms) |
-| `formal/neg_*.lean` | 3 paired failing negative controls (`neg_retracted_edge`, `neg_non_msf_cycle`, `neg_ghost_cycle_rank`) |
-| `formal/z3_proof_dred_cc.py` | Z3 verification suite (5 `UNSAT` theorems + 5 `SAT` counterexamples) |
+| `extract.go` | Attachable incremental DRed-Extract (`Extractor`), `AstSizeCost`/`AstDepthCost`/`WeightedOpCost`, `ExtractedDAG`, read-only `ExplainExtraction`, `ValidateExtractionProof` |
+| `lean_emit.go` | Pure `Init`-only Lean 4 emitter (`EmitLeanProof`, supporting real `t_*` and read-only `synth_*` terms), `FindLeanBinary`, `VerifyLeanProof` |
+| `proof_explain_test.go`, `extract_test.go` | Diamond retractions, Lean mutation negative controls, CE-1a/1b/CE-6 ghost-cost cycle immunity, Tier-L swaps/peels, differential Knuth oracle, 10k-step metamorphic & native fuzzers, proof/extraction benchmarks |
+| `adversarial_test.go`, `egglog_regression_test.go`, `fuzz_test.go`, `oracle_test.go`, `bench_test.go`, `go127_vnext_test.go` | Adversarial CE regressions, quotient-isomorphism differential oracle, 10k-step metamorphic fuzzer, `noscan` structural assertions, AVX-512 parity & benchmarks |
+| `formal/DecrementalEgglog.lean` | Pure `Init`-only Lean 4 formalization of Theorems T1, T2, T3, T4, and T6 (15 theorems, zero axioms on Lean 4.36.0 & 4.37.0) |
+| `formal/neg_*.lean` | 4 paired failing negative controls (`neg_retracted_edge`, `neg_non_msf_cycle`, `neg_ghost_cycle_rank`, `neg_ghost_cost_cycle`) |
+| `formal/z3_proof_dred_cc.py` | Z3 verification suite (6 `UNSAT` theorems incl. T5 Skolem & T6 extraction + 6 `SAT` counterexamples incl. CE-6) |
 | `paper/main.tex` | Technical manuscript source separating Lean 4, Z3, and empirical Go measurements (`CC-BY-4.0`) |
 | `.github/workflows/ci.yml` | Ubuntu CI verifying LF/SHA-256 integrity, Lean 4.36.0 proofs + negative controls, `go vet` / `go test -race`, and Z3 |
 | `CITATION.cff`, `.zenodo.json`, `codemeta.json`, `SHA256SUMS.txt` | Archival citation metadata and LF-normalized SHA-256 manifest of all tracked repository files |
@@ -72,4 +74,15 @@ if err != nil {
     panic(err)
 }
 _ = res
+
+// Attach an incremental cost extractor (lazy delta Sync, zero overhead when detached).
+ext := egglog.NewExtractor(e, egglog.ExtractorConfig{Cost: egglog.AstSizeCost})
+defer ext.Close()
+
+// Extract optimal tree + read-only zero-ghost Lean 4 equivalence proof (`fa = extracted`).
+edag, extProof, err := ext.ExplainExtraction(fa)
+if err != nil {
+    panic(err)
+}
+_, _ = edag.Format(nil), extProof
 ```

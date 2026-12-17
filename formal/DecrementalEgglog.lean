@@ -80,21 +80,31 @@ theorem well_founded_no_ghosts {α : Type u}
     (S1 : α → Prop) (rank : α → Nat)
     (hInv : RankSupported Base Rule S1 rank) :
     ∀ x, S1 x → Derivable Base Rule x := by
-  intro x hx
-  suffices h : ∀ n : Nat, ∀ y : α, rank y = n → S1 y → Derivable Base Rule y from
-    h (rank x) x rfl hx
+  suffices h : ∀ n : Nat, ∀ y : α, rank y ≤ n → S1 y → Derivable Base Rule y by
+    intro x hx
+    exact h (rank x) x (Nat.le_refl (rank x)) hx
   intro n
-  refine Nat.strongRecOn n (fun k ih => ?_)
-  intro y hyRank hyS1
-  cases hInv y hyS1 with
-  | inl hBase =>
-      exact Derivable.base hBase
-  | inr hWit =>
-      rcases hWit with ⟨ws, hRule, hPrems⟩
-      refine Derivable.step hRule (fun w hw => ?_)
-      have ⟨hwS1, hwLt⟩ := hPrems w hw
-      rw [hyRank] at hwLt
-      exact ih (rank w) hwLt w rfl hwS1
+  induction n with
+  | zero =>
+      intro y hyLe hyS1
+      cases hInv y hyS1 with
+      | inl hBase =>
+          exact Derivable.base hBase
+      | inr hWit =>
+          rcases hWit with ⟨ws, hRule, hPrems⟩
+          refine Derivable.step hRule (fun w hw => ?_)
+          have ⟨_, hwLt⟩ := hPrems w hw
+          exact False.elim (Nat.not_lt_zero (rank w) (Nat.lt_of_lt_of_le hwLt hyLe))
+  | succ m ih =>
+      intro y hyLe hyS1
+      cases hInv y hyS1 with
+      | inl hBase =>
+          exact Derivable.base hBase
+      | inr hWit =>
+          rcases hWit with ⟨ws, hRule, hPrems⟩
+          refine Derivable.step hRule (fun w hw => ?_)
+          have ⟨hwS1, hwLt⟩ := hPrems w hw
+          exact ih w (Nat.le_of_lt_succ (Nat.lt_of_lt_of_le hwLt hyLe)) hwS1
 
 -- =============================================================================
 -- Theorem T2: Rank-MSF Bottleneck Optimality, Cycle Property & Cut Re-Linking
@@ -1074,6 +1084,323 @@ theorem extract_surviving_forest_proof {Term : Type u} {α : Type v} [DecidableE
   · exact proofStep_eval_sound F.adj app1 app2 eval f1 f2 hApp1 hApp2 t hActiveSound
       (walkToProof sp) u v (walkToProof_valid app1 app2 sp) (walkToProof_allActive sp)
 
+-- =============================================================================
+-- SECTION 5: Theorem T6 — Strictly-Superior Decremental Cost Extraction &
+--            Synthesized Zero-Ghost Proof Soundness (DRed-Extract)
+-- =============================================================================
+
+/-- Concrete finite expression trees (leaves, unary, and binary applications)
+    extracted from an e-graph. -/
+inductive ExtractExpr (Op : Type u) (Leaf : Type v) where
+  | leaf (l : Leaf) : ExtractExpr Op Leaf
+  | app1 (op : Op) (e : ExtractExpr Op Leaf) : ExtractExpr Op Leaf
+  | app2 (op : Op) (e1 e2 : ExtractExpr Op Leaf) : ExtractExpr Op Leaf
+
+/-- Monotone, strictly-superior tree-cost specification matching DRed-Extract's `CostFunc` contract. -/
+structure CostSpec (Op : Type u) (Leaf : Type v) where
+  leafCost : Leaf → Nat
+  comb1 : Op → Nat → Nat
+  comb2 : Op → Nat → Nat → Nat
+  mono1 : ∀ op a b, a ≤ b → comb1 op a ≤ comb1 op b
+  mono2 : ∀ op a1 a2 b1 b2, a1 ≤ a2 → b1 ≤ b2 → comb2 op a1 b1 ≤ comb2 op a2 b2
+  strictSup1 : ∀ op a, a < comb1 op a
+  strictSup2 : ∀ op a b, a < comb2 op a b ∧ b < comb2 op a b
+
+/-- Evaluate the monotone tree cost of an extracted expression. -/
+def exprCost {Op : Type u} {Leaf : Type v} (cs : CostSpec Op Leaf) : ExtractExpr Op Leaf → Nat
+  | .leaf l => cs.leafCost l
+  | .app1 op e => cs.comb1 op (exprCost cs e)
+  | .app2 op e1 e2 => cs.comb2 op (exprCost cs e1) (exprCost cs e2)
+
+/-- Surviving active e-graph hyperedges over e-classes `C`. -/
+structure ActiveEGraph (C : Type u) (Op : Type v) (Leaf : Type w) where
+  hasLeaf : C → Leaf → Prop
+  hasApp1 : C → Op → C → Prop
+  hasApp2 : C → Op → C → C → Prop
+
+/-- Inductive finite-tree derivability of expression `e` inside surviving e-class `c`. -/
+inductive DerivesClass {C : Type u} {Op : Type v} {Leaf : Type w}
+    (G : ActiveEGraph C Op Leaf) : C → ExtractExpr Op Leaf → Prop where
+  | leaf {c : C} {l : Leaf} (h : G.hasLeaf c l) : DerivesClass G c (.leaf l)
+  | app1 {c d : C} {op : Op} {e : ExtractExpr Op Leaf}
+      (h : G.hasApp1 c op d) (he : DerivesClass G d e) :
+      DerivesClass G c (.app1 op e)
+  | app2 {c d1 d2 : C} {op : Op} {e1 e2 : ExtractExpr Op Leaf}
+      (h : G.hasApp2 c op d1 d2)
+      (he1 : DerivesClass G d1 e1) (he2 : DerivesClass G d2 e2) :
+      DerivesClass G c (.app2 op e1 e2)
+
+/-- Witness support invariant after Phase-1 invalidation + Phase-2/3 Knuth-Dijkstra:
+    every finite cost `some k` is justified by an active e-node whose children have finite cost. -/
+def CostSupported {C : Type u} {Op : Type v} {Leaf : Type w}
+    (G : ActiveEGraph C Op Leaf) (cs : CostSpec Op Leaf) (cost : C → Option Nat) : Prop :=
+  ∀ c k, cost c = some k →
+    (∃ l, G.hasLeaf c l ∧ cs.leafCost l = k) ∨
+    (∃ op d k1, G.hasApp1 c op d ∧ cost d = some k1 ∧ cs.comb1 op k1 = k) ∨
+    (∃ op d1 d2 k1 k2, G.hasApp2 c op d1 d2 ∧
+      cost d1 = some k1 ∧ cost d2 = some k2 ∧ cs.comb2 op k1 k2 = k)
+
+/-- `OptionLe opt n` asserts `opt` is finite `some k` with `k ≤ n` (`none` represents `InfCost`). -/
+def OptionLe : Option Nat → Nat → Prop
+  | some k, n => k ≤ n
+  | none, _ => False
+
+/-- Local optimality closure invariant (Knuth-Dijkstra termination / `Extractor.CheckInvariants`):
+    no surviving active e-node can yield a strictly lower cost than its class's recorded `cost`. -/
+def CostClosed {C : Type u} {Op : Type v} {Leaf : Type w}
+    (G : ActiveEGraph C Op Leaf) (cs : CostSpec Op Leaf) (cost : C → Option Nat) : Prop :=
+  (∀ c l, G.hasLeaf c l → OptionLe (cost c) (cs.leafCost l)) ∧
+  (∀ c op d k1, G.hasApp1 c op d → cost d = some k1 → OptionLe (cost c) (cs.comb1 op k1)) ∧
+  (∀ c op d1 d2 k1 k2, G.hasApp2 c op d1 d2 →
+    cost d1 = some k1 → cost d2 = some k2 → OptionLe (cost c) (cs.comb2 op k1 k2))
+
+private theorem strict_superior_no_ghost_costs_aux {C : Type u} {Op : Type v} {Leaf : Type w}
+    (G : ActiveEGraph C Op Leaf) (cs : CostSpec Op Leaf) (cost : C → Option Nat)
+    (hSup : CostSupported G cs cost) :
+    ∀ n c k, k ≤ n → cost c = some k →
+      ∃ e : ExtractExpr Op Leaf, DerivesClass G c e ∧ exprCost cs e = k := by
+  intro n
+  induction n with
+  | zero =>
+      intro c k hk hEq
+      have hk0 : k = 0 := Nat.le_zero.mp hk
+      subst hk0
+      rcases hSup c 0 hEq with hLeaf | hApp1 | hApp2
+      · rcases hLeaf with ⟨l, hL, hC⟩
+        exact ⟨.leaf l, .leaf hL, hC⟩
+      · rcases hApp1 with ⟨op, d, k1, _, _, hComb⟩
+        have hLt : k1 < 0 := hComb ▸ cs.strictSup1 op k1
+        exact False.elim (Nat.not_lt_zero k1 hLt)
+      · rcases hApp2 with ⟨op, d1, d2, k1, k2, _, _, _, hComb⟩
+        have hLt : k1 < 0 := hComb ▸ (cs.strictSup2 op k1 k2).1
+        exact False.elim (Nat.not_lt_zero k1 hLt)
+  | succ m ih =>
+      intro c k hk hEq
+      rcases hSup c k hEq with hLeaf | hApp1 | hApp2
+      · rcases hLeaf with ⟨l, hL, hC⟩
+        exact ⟨.leaf l, .leaf hL, hC⟩
+      · rcases hApp1 with ⟨op, d, k1, hE, hD, hComb⟩
+        have hLt : k1 < k := hComb ▸ cs.strictSup1 op k1
+        have hLeM : k1 ≤ m := Nat.le_of_lt_succ (Nat.lt_of_lt_of_le hLt hk)
+        rcases ih d k1 hLeM hD with ⟨e1, hDer1, hCost1⟩
+        refine ⟨.app1 op e1, .app1 hE hDer1, ?_⟩
+        show cs.comb1 op (exprCost cs e1) = k
+        rw [hCost1]
+        exact hComb
+      · rcases hApp2 with ⟨op, d1, d2, k1, k2, hE, hD1, hD2, hComb⟩
+        have hSupPair := cs.strictSup2 op k1 k2
+        have hLt1 : k1 < k := hComb ▸ hSupPair.1
+        have hLt2 : k2 < k := hComb ▸ hSupPair.2
+        have hLe1 : k1 ≤ m := Nat.le_of_lt_succ (Nat.lt_of_lt_of_le hLt1 hk)
+        have hLe2 : k2 ≤ m := Nat.le_of_lt_succ (Nat.lt_of_lt_of_le hLt2 hk)
+        rcases ih d1 k1 hLe1 hD1 with ⟨e1, hDer1, hCost1⟩
+        rcases ih d2 k2 hLe2 hD2 with ⟨e2, hDer2, hCost2⟩
+        refine ⟨.app2 op e1 e2, .app2 hE hDer1 hDer2, ?_⟩
+        show cs.comb2 op (exprCost cs e1) (exprCost cs e2) = k
+        rw [hCost1, hCost2]
+        exact hComb
+
+/--
+  Theorem T6a (`strict_superior_no_ghost_costs`):
+  Well-Foundedness & Zero Ghost Cost Cycles: under any strictly superior `CostSpec`,
+  every locally supported finite cost assignment `cost c = some k` is backed by a concrete,
+  finite, acyclic expression tree `e` derivable strictly from surviving active e-nodes with
+  `exprCost cs e = k`. Self-supporting cyclic e-classes cannot sustain ghost finite costs.
+-/
+theorem strict_superior_no_ghost_costs {C : Type u} {Op : Type v} {Leaf : Type w}
+    (G : ActiveEGraph C Op Leaf) (cs : CostSpec Op Leaf) (cost : C → Option Nat)
+    (hSup : CostSupported G cs cost) :
+    ∀ c k, cost c = some k →
+      ∃ e : ExtractExpr Op Leaf, DerivesClass G c e ∧ exprCost cs e = k := by
+  intro c k hEq
+  exact strict_superior_no_ghost_costs_aux G cs cost hSup k c k (Nat.le_refl k) hEq
+
+/--
+  Theorem T6b (`knuth_fixpoint_globally_optimal`):
+  Global Optimality of Local Closure: if `cost` is locally closed (`CostClosed G cs cost`),
+  then for EVERY surviving derivable expression tree `e` in class `c`, `cost c` is finite
+  and bounded above by `exprCost cs e` (`∃ k, cost c = some k ∧ k ≤ exprCost cs e`).
+-/
+theorem knuth_fixpoint_globally_optimal {C : Type u} {Op : Type v} {Leaf : Type w}
+    (G : ActiveEGraph C Op Leaf) (cs : CostSpec Op Leaf) (cost : C → Option Nat)
+    (hClosed : CostClosed G cs cost) :
+    ∀ {c : C} {e : ExtractExpr Op Leaf},
+      DerivesClass G c e →
+      ∃ k, cost c = some k ∧ k ≤ exprCost cs e := by
+  intro c e hDer
+  induction hDer with
+  | @leaf c l hL =>
+      have hOpt := hClosed.1 c l hL
+      cases hC : cost c with
+      | none =>
+          rw [hC] at hOpt
+          exact False.elim hOpt
+      | some k =>
+          rw [hC] at hOpt
+          exact ⟨k, rfl, hOpt⟩
+  | @app1 c d op e1 hE _ ih =>
+      rcases ih with ⟨k1, hD, hLe1⟩
+      have hOpt := hClosed.2.1 c op d k1 hE hD
+      cases hC : cost c with
+      | none =>
+          rw [hC] at hOpt
+          exact False.elim hOpt
+      | some k =>
+          rw [hC] at hOpt
+          exact ⟨k, rfl, Nat.le_trans hOpt (cs.mono1 op k1 (exprCost cs e1) hLe1)⟩
+  | @app2 c d1 d2 op e1 e2 hE _ _ ih1 ih2 =>
+      rcases ih1 with ⟨k1, hD1, hLe1⟩
+      rcases ih2 with ⟨k2, hD2, hLe2⟩
+      have hOpt := hClosed.2.2 c op d1 d2 k1 k2 hE hD1 hD2
+      cases hC : cost c with
+      | none =>
+          rw [hC] at hOpt
+          exact False.elim hOpt
+      | some k =>
+          rw [hC] at hOpt
+          exact ⟨k, rfl, Nat.le_trans hOpt (cs.mono2 op k1 (exprCost cs e1) k2 (exprCost cs e2) hLe1 hLe2)⟩
+
+/--
+  Theorem T6c (`dred_extract_exact_optimum`):
+  Exact Characterization of DRed-Extract: any cost assignment `cost` satisfying both
+  `CostSupported` and `CostClosed` on the surviving e-graph `G` is uniquely exact:
+  1. Every finite `cost c = some k` is attained by a concrete surviving expression `e*`
+     and is a global lower bound on ALL surviving expressions in class `c`.
+  2. Every `cost c = none` (`InfCost`) proves NO finite expression is derivable in `c`.
+-/
+theorem dred_extract_exact_optimum {C : Type u} {Op : Type v} {Leaf : Type w}
+    (G : ActiveEGraph C Op Leaf) (cs : CostSpec Op Leaf) (cost : C → Option Nat)
+    (hSup : CostSupported G cs cost)
+    (hClosed : CostClosed G cs cost) :
+    (∀ c k, cost c = some k →
+      (∃ eStar, DerivesClass G c eStar ∧ exprCost cs eStar = k) ∧
+      (∀ e, DerivesClass G c e → k ≤ exprCost cs e)) ∧
+    (∀ c, cost c = none → ¬ ∃ e, DerivesClass G c e) := by
+  refine ⟨?_, ?_⟩
+  · intro c k hEq
+    refine ⟨strict_superior_no_ghost_costs G cs cost hSup c k hEq, ?_⟩
+    intro e hDer
+    rcases knuth_fixpoint_globally_optimal G cs cost hClosed hDer with ⟨k', hEq', hLe⟩
+    rw [hEq] at hEq'
+    cases hEq'
+    exact hLe
+  · intro c hNone hEx
+    rcases hEx with ⟨e, hDer⟩
+    rcases knuth_fixpoint_globally_optimal G cs cost hClosed hDer with ⟨k, hEq, _⟩
+    rw [hNone] at hEq
+    cases hEq
+
+/-- Embed a synthesized `ExtractExpr` directly into the concrete `Term` universe
+    (modeling read-only `synth_*` terms inside `ProofDAG` without mutating `Engine`). -/
+def embedExtractExpr {Term : Type u} {Leaf : Type v}
+    (mkLeaf : Leaf → Term)
+    (app1 : Nat → Term → Term)
+    (app2 : Nat → Term → Term → Term) :
+    ExtractExpr Nat Leaf → Term
+  | .leaf l => mkLeaf l
+  | .app1 op e => app1 op (embedExtractExpr mkLeaf app1 app2 e)
+  | .app2 op e1 e2 => app2 op (embedExtractExpr mkLeaf app1 app2 e1) (embedExtractExpr mkLeaf app1 app2 e2)
+
+/-- Recursive extraction witness matching `Extractor.ExplainExtraction`: each step chains a
+    surviving MSF walk (`orig = bestNode`) with recursive synthesized child extraction witnesses. -/
+inductive ExtractWitness {Term : Type u} {Leaf : Type v}
+    (F : WGraph Term) (t : Nat)
+    (mkLeaf : Leaf → Term)
+    (app1 : Nat → Term → Term)
+    (app2 : Nat → Term → Term → Term) :
+    Term → ExtractExpr Nat Leaf → Type (max u v) where
+  | leaf {orig : Term} (l : Leaf)
+      (w : WalkAbove F t orig (mkLeaf l)) :
+      ExtractWitness F t mkLeaf app1 app2 orig (.leaf l)
+  | app1 {orig c1 : Term} (op : Nat) {e1 : ExtractExpr Nat Leaf}
+      (w : WalkAbove F t orig (app1 op c1))
+      (sub1 : ExtractWitness F t mkLeaf app1 app2 c1 e1) :
+      ExtractWitness F t mkLeaf app1 app2 orig (.app1 op e1)
+  | app2 {orig c1 c2 : Term} (op : Nat) {e1 e2 : ExtractExpr Nat Leaf}
+      (w : WalkAbove F t orig (app2 op c1 c2))
+      (sub1 : ExtractWitness F t mkLeaf app1 app2 c1 e1)
+      (sub2 : ExtractWitness F t mkLeaf app1 app2 c2 e2) :
+      ExtractWitness F t mkLeaf app1 app2 orig (.app2 op e1 e2)
+
+/-- Compile an `ExtractWitness` directly into a concrete `ProofStep Term` proving
+    `orig = embedExtractExpr mkLeaf app1 app2 e` using only surviving MSF edges and congruence. -/
+def compileExtractProof {Term : Type u} {Leaf : Type v}
+    {F : WGraph Term} {t : Nat}
+    {mkLeaf : Leaf → Term}
+    {app1 : Nat → Term → Term}
+    {app2 : Nat → Term → Term → Term} :
+    {orig : Term} → {e : ExtractExpr Nat Leaf} →
+    ExtractWitness F t mkLeaf app1 app2 orig e → ProofStep Term
+  | _, _, .leaf _ w => walkToProof w
+  | _, _, .app1 (c1 := c1) (e1 := e1) op w sub1 =>
+      .trans (walkToProof w)
+        (.congr1 op c1 (embedExtractExpr mkLeaf app1 app2 e1) (compileExtractProof sub1))
+  | _, _, .app2 (c1 := c1) (c2 := c2) (e1 := e1) (e2 := e2) op w sub1 sub2 =>
+      .trans (walkToProof w)
+        (.congr2 op c1 c2
+          (embedExtractExpr mkLeaf app1 app2 e1)
+          (embedExtractExpr mkLeaf app1 app2 e2)
+          (compileExtractProof sub1)
+          (compileExtractProof sub2))
+
+theorem compileExtractProof_allActive {Term : Type u} {Leaf : Type v}
+    {F : WGraph Term} {t : Nat}
+    {mkLeaf : Leaf → Term}
+    {app1 : Nat → Term → Term}
+    {app2 : Nat → Term → Term → Term}
+    {orig : Term} {e : ExtractExpr Nat Leaf}
+    (ew : ExtractWitness F t mkLeaf app1 app2 orig e) :
+    (compileExtractProof ew).AllActive t := by
+  induction ew with
+  | leaf _ w => exact walkToProof_allActive w
+  | app1 _ w _ ih1 => exact ⟨walkToProof_allActive w, ih1⟩
+  | app2 _ w _ _ ih1 ih2 => exact ⟨walkToProof_allActive w, ih1, ih2⟩
+
+theorem compileExtractProof_valid {Term : Type u} {Leaf : Type v}
+    {F : WGraph Term} {t : Nat}
+    {mkLeaf : Leaf → Term}
+    {app1 : Nat → Term → Term}
+    {app2 : Nat → Term → Term → Term}
+    {orig : Term} {e : ExtractExpr Nat Leaf}
+    (ew : ExtractWitness F t mkLeaf app1 app2 orig e) :
+    (compileExtractProof ew).Valid F.adj app1 app2 orig (embedExtractExpr mkLeaf app1 app2 e) := by
+  induction ew with
+  | leaf _ w => exact walkToProof_valid app1 app2 w
+  | @app1 orig c1 op e1 w _ ih1 =>
+      exact ⟨app1 op c1, walkToProof_valid app1 app2 w, rfl, rfl, ih1⟩
+  | @app2 orig c1 c2 op e1 e2 w _ _ ih1 ih2 =>
+      exact ⟨app2 op c1 c2, walkToProof_valid app1 app2 w, rfl, rfl, ih1, ih2⟩
+
+/--
+  Theorem T6d (`explain_extraction_synth_sound`):
+  End-to-End Synthesized Proof-Carrying Extraction Soundness:
+  For ANY surviving extraction witness `ew` (even when the synthesized extracted tree
+  `embedExtractExpr mkLeaf app1 app2 e` was never interned in the e-graph), `compileExtractProof ew`
+  cites strictly active (`t < ep`) forest edges (zero ghost axioms) and soundly proves
+  `eval orig = eval (embedExtractExpr mkLeaf app1 app2 e)` over ANY semantic model `α`.
+-/
+theorem explain_extraction_synth_sound {Term : Type u} {Leaf : Type v} {α : Type w}
+    (F : WGraph Term) (t : Nat)
+    (mkLeaf : Leaf → Term)
+    (app1 : Nat → Term → Term)
+    (app2 : Nat → Term → Term → Term)
+    (eval : Term → α)
+    (f1 : Nat → α → α)
+    (f2 : Nat → α → α → α)
+    (hApp1 : ∀ op x, eval (app1 op x) = f1 op (eval x))
+    (hApp2 : ∀ op x y, eval (app2 op x y) = f2 op (eval x) (eval y))
+    (hActiveSound : ∀ a b ep, t < ep → F.adj a b ep → eval a = eval b)
+    {orig : Term} {e : ExtractExpr Nat Leaf}
+    (ew : ExtractWitness F t mkLeaf app1 app2 orig e) :
+    (compileExtractProof ew).AllActive t ∧
+    (compileExtractProof ew).Valid F.adj app1 app2 orig (embedExtractExpr mkLeaf app1 app2 e) ∧
+    eval orig = eval (embedExtractExpr mkLeaf app1 app2 e) := by
+  have hAct := compileExtractProof_allActive ew
+  have hVal := compileExtractProof_valid ew
+  refine ⟨hAct, hVal, ?_⟩
+  exact proofStep_eval_sound F.adj app1 app2 eval f1 f2 hApp1 hApp2 t hActiveSound
+    (compileExtractProof ew) orig (embedExtractExpr mkLeaf app1 app2 e) hVal hAct
+
 end DecrementalEgglog
 
 -- =============================================================================
@@ -1090,3 +1417,7 @@ end DecrementalEgglog
 #print axioms DecrementalEgglog.forest_simple_walk_unique
 #print axioms DecrementalEgglog.proofStep_eval_sound
 #print axioms DecrementalEgglog.extract_surviving_forest_proof
+#print axioms DecrementalEgglog.strict_superior_no_ghost_costs
+#print axioms DecrementalEgglog.knuth_fixpoint_globally_optimal
+#print axioms DecrementalEgglog.dred_extract_exact_optimum
+#print axioms DecrementalEgglog.explain_extraction_synth_sound
