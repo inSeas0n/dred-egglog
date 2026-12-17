@@ -7,7 +7,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/inSeas0n/dred-egglog/releases/tag/v1.0.0"><img src="https://img.shields.io/github/v/release/inSeas0n/dred-egglog?style=flat-square&color=3085ff&label=Release" alt="Release v1.0.0"></a>
+  <a href="https://github.com/inSeas0n/dred-egglog/releases/tag/v1.1.0"><img src="https://img.shields.io/github/v/release/inSeas0n/dred-egglog?style=flat-square&color=3085ff&label=Release" alt="Release v1.1.0"></a>
   <a href="https://doi.org/10.5281/zenodo.25168015"><img src="https://img.shields.io/badge/v1.0.0_DOI-10.5281%2Fzenodo.25168015-3085ff?style=flat-square" alt="v1.0.0 DOI"></a>
   <a href="https://github.com/inSeas0n/dred-egglog/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/inSeas0n/dred-egglog/ci.yml?branch=main&style=flat-square&label=CI" alt="CI"></a>
   <a href="LICENSE-MIT"><img src="https://img.shields.io/badge/License-MIT_%2F_CC--BY--4.0-30b89b?style=flat-square" alt="Licenses: MIT and CC-BY-4.0"></a>
@@ -19,7 +19,7 @@
 > **[@inSeas0n Research Constellation](https://github.com/inSeas0n)** · [Pillar III · Formal & Tools](https://jordanendres.com/systems#math-abstract) · Related: [`MathAbstract`](https://github.com/inSeas0n/MathAbstract) · [`Engram`](https://github.com/inSeas0n/Engram) · [`SphereLUT`](https://github.com/inSeas0n/SphereLUT) · [Agent Index](llms.txt) · [All 16 Repos](https://github.com/inSeas0n/inSeas0n/blob/main/docs/CATALOG.md)
 <!-- fleet:constellation:end -->
 
-# DRed-CC v2: `dred-egglog` (`v1.0.0`)
+# DRed-CC v2: `dred-egglog` (`v1.1.0`)
 
 `dred-egglog` is a zero-dependency Go implementation of **Proof-Carrying Decremental Egglog (DRed-CC v2)** combining adaptive two-tier Minimum-Rank Spanning Forest connectivity (Tier-S array forest + Tier-L Link-Cut and Euler-Tour Trees) with rank-stratified Delete-and-Rederive over congruence closure. After arbitrary out-of-order retractions, it extracts minimal zero-ghost witness DAGs (`ExplainDAG`) and compiles them into standalone, zero-axiom pure `Init`-only Lean 4.36.0 certificates (`EmitLeanProof`).
 
@@ -41,6 +41,21 @@
     <img alt="DRed-CC v2 Decremental Egglog Architecture and Measured Go 1.27.4 Speedups up to 5,250.7x" src="assets/dred-arch-light.svg" width="100%">
   </picture>
 </p>
+
+## v1.1.0 Engine Performance (Wave G5-FrontierVNext)
+
+`v1.1.0` adds `noscan` arena/intrusive-DLL pools (`29` structural assertions), WCOJ bitset e-matching, tag-guard short-circuiting, and opt-in `GOEXPERIMENT=simd` AVX-512 kernels (10-round ABBA vs. `v1.0.0`, Ryzen 7 9800X3D, `0` external Go deps, 100% Lean/Z3 parity):
+
+| Benchmark | `v1.0.0` (`v1`) | `v1.1.0` (`v1`) | `v1.1.0` (`v4+simd`) | Allocs (`v1.0.0 -> v1.1.0`) |
+| :--- | :---: | :---: | :---: | :---: |
+| `CyclicTriangleWCOJ` | `76.57 ms` | **`5.16 ms` (`14.84x`)** | **`5.22 ms` (`14.68x`, `p=1.83e-4`)** | `2,065 -> 42` |
+| `TermArgDiamondJoin` | `270.0 us` | **`80.43 us` (`3.36x`)** | **`80.42 us` (`3.36x`, `p=1.83e-4`)** | `490 -> 90` (`133.0 KB -> 65.9 KB`) |
+| `TierLLCTPeel1000` | `5.26 us` | `4.80 us` (`1.10x`, `p=3.61e-3`) | **`4.63 us` (`1.14x`, `p=1.01e-3`)** | `22 -> 15` (`1,920 B -> 784 B`) |
+
+```bash
+# Opt-in AVX-512 build/test (Go 1.27+, strictly CGO_ENABLED=0)
+CGO_ENABLED=0 GOAMD64=v4 GOEXPERIMENT=simd go test -count=1 ./...
+```
 
 ## 60-Second Quickstart & Verification
 

@@ -2,8 +2,8 @@ cff-version: 1.2.0
 message: "If you use this software, Lean 4 / Z3 formalizations, or technical manuscript, please cite this repository. Source code, tests, and formal proof artifacts are MIT-licensed; the technical manuscript in paper/ is CC-BY-4.0."
 title: "Proof-Carrying Decremental Egglog (DRed-CC v2): Well-Founded Rank-MSF Connectivity, Zero-Ghost Proof Extraction, and Pure Init-Only Lean 4 Certificate Emission"
 type: software
-version: "1.0.0"
-date-released: "2026-12-11"
+version: "1.1.0"
+date-released: "2026-12-17"
 doi: "10.5281/zenodo.25168015"
 identifiers:
   - type: doi
