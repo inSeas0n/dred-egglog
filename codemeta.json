@@ -2,14 +2,15 @@
   "@context": "https://w3id.org/codemeta/3.0",
   "@type": "SoftwareSourceCode",
   "name": "dred-egglog",
-  "description": "Zero-dependency Go library for Proof-Carrying Decremental Egglog (DRed-CC v2) featuring adaptive two-tier Rank-MSF dynamic connectivity (Tier-S array forest + Tier-L Link-Cut Trees and Euler-Tour Trees), rank-stratified well-founded DRed-CC over congruence closure and lattices, zero-ghost proof DAG extraction (ExplainDAG), pure Init-only Lean 4.36.0 certificate emission (EmitLeanProof), 11 zero-axiom Lean 4.36.0 theorems with 3 failing negative controls, and a Z3 verification/counterexample suite.",
-  "version": "1.1.0",
-  "datePublished": "2026-12-17",
+  "description": "Zero-dependency Go library and dual-CLI suite (cmd/dred-proof-cli, cmd/dred-tms) for Proof-Carrying Decremental Egglog (DRed-CC v2) featuring adaptive two-tier Rank-MSF dynamic connectivity (Tier-S array forest + Tier-L Link-Cut and Euler-Tour Trees), rank-stratified well-founded DRed-CC over congruence closure and lattices, incremental proof-carrying extraction (DRed-Extract), 2-pass stratified truth maintenance (DRed-TMS), PureInit437 Lean 4.37.0 certificate emission, 19 literally zero-axiom Lean 4.37.0 Palomar 5/5 theorems (T1-T4, T6a-d, T7a-d) with 8 failing kernel negative controls, 20 differential golden vectors, and a 15-check Z3 verification/counterexample suite.",
+  "version": "1.2.0",
+  "datePublished": "2026-12-21",
+  "dateModified": "2026-12-21",
   "license": [
     "https://spdx.org/licenses/MIT",
     "https://spdx.org/licenses/CC-BY-4.0"
   ],
-  "identifier": "https://doi.org/10.5281/zenodo.25316871",
+  "identifier": "https://doi.org/10.5281/zenodo.25168014",
   "codeRepository": "https://github.com/inSeas0n/dred-egglog",
   "url": "https://github.com/inSeas0n/dred-egglog",
   "author": [
@@ -35,6 +36,7 @@
     "congruence-closure",
     "decremental-algorithms",
     "delete-and-rederive",
+    "truth-maintenance-system",
     "link-cut-trees",
     "euler-tour-trees",
     "minimum-spanning-forest",

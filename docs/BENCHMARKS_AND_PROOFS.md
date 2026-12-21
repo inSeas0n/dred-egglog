@@ -2,24 +2,26 @@
 
 Companion verification and benchmark reference to [`../README.md`](../README.md). Repository layout and Go API examples live in [`ARCHITECTURE.md`](ARCHITECTURE.md).
 
-## Kernel-Checked Formalization (`formal/`)
+## Kernel-Checked Formalization (`lean/` & `formal/`)
 
-- `formal/DecrementalEgglog.lean`: 15 theorems covering **T1** (Well-Founded No-Ghosts), **T2** (Rank-MSF Bottleneck Optimality, Cycle Property, and Cut Re-Linking Preservation), **T3** (Knaster–Tarski DRed-CC Sandwich: $`S_1 \le S^{\ast} \Rightarrow \mathrm{lfp}_{\ge S_1}(T) = S^{\ast}`$), **T4** (Decremental Proof-Path Uniqueness and Active-Hypothesis Interpreter Soundness), and **T6** (Strictly-Superior Decremental Cost Extraction No-Ghost-Cost Well-Foundedness, Knuth Fixpoint Global Optimality, Exact Optimum Characterization, and Synthesized Proof Soundness) — all verified in pure `Init`-only Lean 4 (`v4.36.0` & `v4.37.0`) with **literally zero axioms** (`does not depend on any axioms`).
-- `formal/neg_retracted_edge.lean`, `formal/neg_non_msf_cycle.lean`, `formal/neg_ghost_cycle_rank.lean`, `formal/neg_ghost_cost_cycle.lean`: 4 paired failing negative `.lean` controls verified to fail Lean 4 typechecking (`exit code 1`).
-- `formal/z3_proof_dred_cc.py`: 6 `UNSAT` theorems (including Skolem `termRank` T5 and strictly-superior extraction T6) + 6 explicit `SAT` counterexample witnesses (`CE-1a`, `CE-1b`, `CE-1d`, `CE-4c`, `CE-Skolem`, `CE-6`).
+- `lean/DecrementalEgglog.lean` (mirrored byte-exact in `formal/DecrementalEgglog.lean`): 19 flagship theorems covering **T1** (Well-Founded No-Ghosts), **T2** (Rank-MSF Bottleneck Optimality, Cycle Property, and Cut Re-Linking Preservation), **T3** (Knaster–Tarski DRed-CC Sandwich: $`S_1 \le S^{\ast} \Rightarrow \mathrm{lfp}_{\ge S_1}(T) = S^{\ast}`$), **T4** (Decremental Proof-Path Uniqueness and Active-Hypothesis Interpreter Soundness), **T6** (Strictly-Superior Decremental Cost Extraction No-Ghost-Cost Well-Foundedness, Knuth Fixpoint Global Optimality, Exact Optimum Characterization, and Synthesized Proof Soundness), and **T7** (DRed-TMS 2-Pass Stratified Negation Model Uniqueness, Anti-Monotone Defeater Retraction Restoration, Support Eviction, and End-to-End `RebuildFromBase` Exactness) — all verified in pure `Init`-only Lean `4.37.0` with **literally zero axioms** (`permitted_axioms = []`, `does not depend on any axioms`), pinned with `#guard_msgs` in `lean/Challenge.lean`, and replayed across `5/5` Palomar `KERNEL_PARANOID` kernels (`lean-kernel-challenge`, `leanchecker-paranoid`, `nanoda_bin`, `con-leche`, `con-ron`).
+- `lean/neg/neg_01..neg_08.lean` (+ 4 legacy `formal/neg_*.lean` controls): 8 paired failing negative `.lean` controls verified to fail Lean `4.37.0` kernel elaboration (`exit code != 0`).
+- `lean/EmitGoldenVectors.lean` -> `artifacts/golden_vectors.json`: 20 executable canonical Lean witnesses verified `100%` bit-exact (`0` mismatches, Pearson `r = 1.0 >= 0.85`) against live Go (`DRed-CC`, `DRed-Extract`, `cmd/dred-proof-cli`, `cmd/dred-tms`) in `golden_vectors_test.go`.
+- `formal/z3_proof_dred_cc.py`: 7 `UNSAT` theorems (T1–T7 incl. Skolem `termRank` T5, extraction T6, and stratified TMS T7) + 8 explicit `SAT` counterexample witnesses (`CE-1a`, `CE-1b`, `CE-1d`, `CE-4c`, `CE-Skolem`, `CE-6`, `CE-7a`, `CE-7b`).
 
 ### Verification & Scope Matrix
 
 | Claim / Theorem | Formal Engine | Scope | Audit Status |
 | :--- | :--- | :--- | :--- |
-| **T1** (`well_founded_no_ghosts`) | Lean 4.36.0 (`Init`) | Universal over arbitrary $`\alpha`$ | Zero axioms (`#print axioms` clean) |
-| **T2a–e** (`msf_*_bottleneck_iff`, `relink_preserves_*`) | Lean 4.36.0 (`Init`) | Universal over arbitrary $`V`$ | Zero axioms (`#print axioms` clean) |
-| **T3** (`dred_cc_sandwich`, `decremental_exactness_pointwise`) | Lean 4.36.0 (`Init`) | Universal over arbitrary poset $`(D, \le)`$ | Zero axioms (`#print axioms` clean) |
-| **T4a–c** (`forest_simple_walk_unique`, `proofStep_eval_sound`, `extract_surviving_forest_proof`) | Lean 4.36.0 / 4.37.0 (`Init`) | Universal over acyclic forests, cutoff $`t`$ | Zero axioms (`#print axioms` clean) |
-| **T6a–d** (`strict_superior_no_ghost_costs`, `knuth_fixpoint_globally_optimal`, `dred_extract_exact_optimum`, `explain_extraction_synth_sound`) | Lean 4.36.0 / 4.37.0 (`Init`) | Universal over active e-graphs & strictly-superior costs | Zero axioms (`#print axioms` clean) |
-| **Negative Controls** (`formal/neg_*.lean`, 4 files) | Lean 4.36.0 / 4.37.0 (`Init`) | Invariant-violating claims (incl. T6 0-cost cycle) | All 4 fail typechecking (`exit 1`) |
-| **T5** (Skolem `termRank`) + **T6** (Extraction) + Bounded T1–T4 + 6 CEs | Z3 5.4.1 | Bounded ($`N=6/4, V=5`$) + universal Skolem/poset | 6 `UNSAT` + 6 `SAT` witnesses (`exit 0`) |
-| **Go Engine, Extractor & Emitter** | Go 1.27.4 + Lean 4 | Tier-S, Tier-L, B/F, CB, DRed-Extract, Lean mutations | All unit, oracle, 10k-step, fuzz, SIMD, & `-race` tests pass |
+| **T1** (`well_founded_no_ghosts`) | Lean 4.37.0 (`Init`, `5/5` Palomar) | Universal over arbitrary $`\alpha`$ | Literally zero axioms (`#guard_msgs` pinned) |
+| **T2a–e** (`msf_*_bottleneck_iff`, `relink_preserves_*`) | Lean 4.37.0 (`Init`, `5/5` Palomar) | Universal over arbitrary $`V`$ | Literally zero axioms (`#guard_msgs` pinned) |
+| **T3** (`dred_cc_sandwich`, `decremental_exactness_pointwise`) | Lean 4.37.0 (`Init`, `5/5` Palomar) | Universal over arbitrary poset $`(D, \le)`$ | Literally zero axioms (`#guard_msgs` pinned) |
+| **T4a–c** (`forest_simple_walk_unique`, `proofStep_eval_sound`, `extract_surviving_forest_proof`) | Lean 4.37.0 (`Init`, `5/5` Palomar) | Universal over acyclic forests, cutoff $`t`$ | Literally zero axioms (`#guard_msgs` pinned) |
+| **T6a–d** (`strict_superior_no_ghost_costs`, `knuth_fixpoint_globally_optimal`, `dred_extract_exact_optimum`, `explain_extraction_synth_sound`) | Lean 4.37.0 (`Init`, `5/5` Palomar) | Universal over active e-graphs & strictly-superior costs | Literally zero axioms (`#guard_msgs` pinned) |
+| **T7a–d** (`tms_stratified_eval_unique`, `tms_retract_defeater_restores`, `tms_retract_support_evicts`, `tms_incremental_rebuild_exact`) | Lean 4.37.0 (`Init`, `5/5` Palomar) | Universal over converged Stratum-0 & 2-pass negation | Literally zero axioms (`#guard_msgs` pinned) |
+| **Negative Controls** (`lean/neg/neg_01..neg_08.lean`, 8 files) | Lean 4.37.0 (`Init`) | Invariant-violating claims (T1, T2, T4, T5, T6, T7) | All 8 fail kernel checking (`exit 1`) |
+| **T1–T7 + 8 Counterexamples** | Z3 5.5.0 | Bounded ($`N=6/4, V=5`$) + universal Skolem/poset | 7 `UNSAT` + 8 `SAT` witnesses (`exit 0`) |
+| **Go Engine, Extractor, Dual CLIs & Golden Vectors** | Go 1.27.4 + Lean 4.37.0 | Tier-S/L, DRed-Extract, `dred-proof-cli`, `dred-tms`, 20 vectors | All unit, oracle, fuzz, SIMD, `-race`, & `PureInit437` tests pass |
 
 ## Measured Microbenchmarks
 
@@ -64,14 +66,15 @@ go test -p 2 -parallel 2 -count=1 ./...
 # 2. Race detector (requires CGO_ENABLED=1 and a C toolchain such as gcc / w64devkit on Windows)
 go test -race -p 2 -parallel 2 -count=1 ./...
 
-# 3. Kernel-check pure Init-only Lean 4.36.0 theorems (expect exit 0, zero axioms)
-lean -D warningAsError=true -D warn.sorry=true formal/DecrementalEgglog.lean
-
-# 4. Verify paired failing negative Lean controls (expect exit 1 on each)
-lean -D warningAsError=true -D warn.sorry=true formal/neg_retracted_edge.lean
-lean -D warningAsError=true -D warn.sorry=true formal/neg_non_msf_cycle.lean
-lean -D warningAsError=true -D warn.sorry=true formal/neg_ghost_cycle_rank.lean
-lean -D warningAsError=true -D warn.sorry=true formal/neg_ghost_cost_cycle.lean
+# 3. Kernel-check pure Init-only Lean 4.37.0 Lake/Palomar project (expect exit 0, 0 axioms)
+Push-Location lean
+lake build
+lake env lean -D warningAsError=true -D warn.sorry=true VerifyAxioms.lean
+lake env lean -D warningAsError=true -D warn.sorry=true Challenge.lean
+lake env lean -D warningAsError=true -D warn.sorry=true --run EmitGoldenVectors.lean
+# 4. Verify all 8 failing negative Lean controls (expect exit != 0 on each)
+Get-ChildItem neg\neg_*.lean | ForEach-Object { lake env lean -D warningAsError=true -D warn.sorry=true $_.FullName }
+Pop-Location
 
 # 5. Run Z3 formal proofs + counterexample falsification suite (expect exit 0)
 $env:PYTHONUTF8 = '1'

@@ -706,8 +706,14 @@ func TestScale5000TypedFactsUnder10ms(t *testing.T) {
 		float64(tEval.Microseconds())/1000.0,
 		len(rep.SettledConjectures), len(rep.OpenConjectures), len(rep.UnbeatenRecords), len(rep.BeatenRecords))
 
-	if elapsed > 10*time.Millisecond {
-		t.Fatalf("Wave 3.1 Ship Gate latency exceeded: 5,000 typed facts took %v (limit < 10ms)", elapsed)
+	limit := 10 * time.Millisecond
+	if raceDetectorEnabled {
+		// ThreadSanitizer (-race) adds ~5-10x memory instrumentation overhead;
+		// keep the strict 10ms gate on normal builds and enforce bounded TSan latency.
+		limit = 150 * time.Millisecond
+	}
+	if elapsed > limit {
+		t.Fatalf("Wave 3.1 Ship Gate latency exceeded: 5,000 typed facts took %v (limit < %v, race=%v)", elapsed, limit, raceDetectorEnabled)
 	}
 }
 

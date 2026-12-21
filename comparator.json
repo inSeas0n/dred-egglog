@@ -1,0 +1,57 @@
+{
+  "schema_version": "palomar-comparator-v1",
+  "challenge_module": "Challenge",
+  "solution_module": "DecrementalEgglog",
+  "theorem_names": [
+    "DecrementalEgglog.well_founded_no_ghosts",
+    "DecrementalEgglog.msf_survival_bottleneck_iff",
+    "DecrementalEgglog.msf_rank_bottleneck_iff",
+    "DecrementalEgglog.relink_preserves_acyclic",
+    "DecrementalEgglog.msf_relink_preserves_max_msf",
+    "DecrementalEgglog.msf_relink_preserves_min_msf",
+    "DecrementalEgglog.dred_cc_sandwich",
+    "DecrementalEgglog.decremental_exactness_pointwise",
+    "DecrementalEgglog.forest_simple_walk_unique",
+    "DecrementalEgglog.proofStep_eval_sound",
+    "DecrementalEgglog.extract_surviving_forest_proof",
+    "DecrementalEgglog.strict_superior_no_ghost_costs",
+    "DecrementalEgglog.knuth_fixpoint_globally_optimal",
+    "DecrementalEgglog.dred_extract_exact_optimum",
+    "DecrementalEgglog.explain_extraction_synth_sound",
+    "DecrementalEgglog.tms_stratified_eval_unique",
+    "DecrementalEgglog.tms_retract_defeater_restores",
+    "DecrementalEgglog.tms_retract_support_evicts",
+    "DecrementalEgglog.tms_incremental_rebuild_exact"
+  ],
+  "permitted_axioms": [],
+  "enable_nanoda": true,
+  "lake_dir": "lean",
+  "lean_toolchain": "leanprover/lean4:v4.37.0",
+  "challenge_file": "lean/Challenge.lean",
+  "comparator_hash": "5bf71578fa799303938428d49342e461a8804fc1632d570a7eafca2abf265a9d",
+  "file_sha256": {
+    "lean/Challenge.lean": "01c0e9a2cda1451f346411589c519cba6e2654d132bd18c0a2b6f91ad51eae44",
+    "lean/DecrementalEgglog.lean": "70dff2af042f99d72b1f67385d567186960994ebbe70c6bfcf77b894a3b204f5",
+    "lean/VerifyAxioms.lean": "2caed36ea07c47399be8bcb1403a822a67e6d88d043b5953690a7f60a3b9c448",
+    "lean/lean-toolchain": "32041a819f6cae66777e74d0192fe085aca70cf6933c88130ce8a5a15166341e",
+    "lean/lakefile.toml": "7e8f50cdf4555e885aec553cff23eccecb372bc9bd33a9c402a0ecb5540663fd",
+    "lean/lake-manifest.json": "612408f2dd73873b66ef68937e769637c7c84a63355a0ade801258ac7d110fbb"
+  },
+  "paranoid_kernel_receipt": {
+    "lean_check_level": "KERNEL_PARANOID",
+    "kernels_passed": [
+      "con-leche",
+      "con-ron",
+      "lean-kernel-challenge",
+      "leanchecker-paranoid",
+      "nanoda_bin"
+    ],
+    "kernels_skipped": [
+      "lean4lean:incompatible_olean_header_v4.37.0",
+      "lean4lean:incompatible_olean_header_v4.37.1"
+    ],
+    "paranoid_theorems_checked": 19,
+    "note": "100% literally zero-axiom Pure-Init Lean 4.37.0 (permitted_axioms = []: 0 propext, 0 Classical.choice, 0 Quot.sound, 0 sorryAx, 0 native_decide, 0 Mathlib) across all 19 flagship theorems (T1, T2a-e, T3a-b, T4a-c, T6a-d, T7a-d) and 29 audited public theorems in VerifyAxioms.lean; full NDJSON export replays cleanly across lean-kernel-challenge, leanchecker-paranoid, nanoda_bin, con-leche, and con-ron.",
+    "verify_command": "agy-verify publish-audit --repo dred-egglog --site-root \"\" --check-staging-meta --check-git-hygiene --check-tracked-completeness --check-ux --paranoid --palomar-ready --pretty"
+  }
+}

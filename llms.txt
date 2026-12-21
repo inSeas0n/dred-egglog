@@ -1,28 +1,29 @@
-# dred-egglog (v1.1.0) — Machine Discovery Card (llms.txt)
+# dred-egglog (v1.2.0) — Machine Discovery Card (llms.txt)
 # Author: Jordan D. Endres (ORCID: https://orcid.org/0009-0007-1081-324X) | Hub: https://github.com/inSeas0n
 # Repo: https://github.com/inSeas0n/dred-egglog | Showcase: https://jordanendres.com/systems#dred-egglog
-# Version DOI: https://doi.org/10.5281/zenodo.25316871 | Concept DOI: https://doi.org/10.5281/zenodo.25168014
+# Concept DOI: https://doi.org/10.5281/zenodo.25168014 | Prior v1.1.0 DOI: https://doi.org/10.5281/zenodo.25316871
 # Pillar: Pillar III (Formal Synthesis & Local-First Tooling) | Licenses: MIT, CC-BY-4.0
 # Epistemic Tiers: LEAN_KERNEL, Z3_SMT, EMPIRICAL_BENCH
-# Affiliation Disclaimer: Independent research by Jordan D. Endres; not affiliated with or endorsed by Google LLC or Google DeepMind.
+# Affiliation Disclaimer: Independent research by Jordan D. Endres; not affiliated with Google LLC, Google DeepMind, Alphabet Inc., or Springer Nature.
 
 ## Summary
-- Pitch: Zero-dep Go proof-carrying decremental egglog with Rank-MSF connectivity & 0-axiom Lean certs
-- Verified Headline: 5,251x leaf speedup · 11 0-axiom Lean + Z3
-- External Status: Zero-dep Go engine · 11 zero-axiom Lean 4.36.0 thms + 3 Neg · 5+5 Z3
+- Pitch: Zero-dep Go proof-carrying decremental egglog (DRed-CC, DRed-Extract, dred-proof-cli, dred-tms) with 0-axiom Lean 4.37.0 Palomar 5/5 certs
+- Verified Headline: 5,251x leaf speedup · 57.3x DRed-Extract · 19 0-axiom Lean 4.37.0 thms (Palomar 5/5) + 8 negs + 20 Go vectors + 7/8 Z3
+- External Status: Zero-dep Go engine + dual CLIs · 19 zero-axiom Lean 4.37.0 thms (`permitted_axioms=[]`) · 5/5 KERNEL_PARANOID
 
 ## Commands
-- Primary Verify: `go test -race ./... && lean -D warningAsError=true -D warn.sorry=true formal/DecrementalEgglog.lean`
-- Lean Kernel Check (leanprover/lean4:v4.36.0): `lean -D warningAsError=true -D warn.sorry=true formal/DecrementalEgglog.lean`
+- Primary Verify: `go vet ./... && go test -race -p 2 -parallel 2 -count=1 ./... && (cd lean && lake build && lake env lean -D warningAsError=true -D warn.sorry=true Challenge.lean)`
+- Lean 4.37.0 Check: `cd lean && lake build && lake env lean -D warningAsError=true -D warn.sorry=true VerifyAxioms.lean && lake env lean -D warningAsError=true -D warn.sorry=true Challenge.lean`
+- SIMD Verify: `CGO_ENABLED=0 GOAMD64=v4 GOEXPERIMENT=simd go test -count=1 ./...`
+- Z3 Verify: `python formal/z3_proof_dred_cc.py`
 
 ## Key Paths
-- `pkg/`
-- `formal/DecrementalEgglog.lean`
-- `paper/main.tex`
-- `SHA256SUMS.txt`
+- `lean/DecrementalEgglog.lean`, `lean/Challenge.lean`, `lean/VerifyAxioms.lean`, `lean/EmitGoldenVectors.lean`, `lean/neg/`
+- `formalization.yaml`, `comparator.json`, `artifacts/golden_vectors.json`
+- `cmd/dred-proof-cli/`, `cmd/dred-tms/`, `golden_vectors_test.go`, `formal/z3_proof_dred_cc.py`, `paper/main.tex`, `SHA256SUMS.txt`
 - Preprint PDF (7 pp): https://jordanendres.com/papers/dred-egglog.pdf
 
 ## Constellation Links
 - Fleet Router: https://raw.githubusercontent.com/inSeas0n/inSeas0n/main/llms.txt
 - Fleet Graph JSON: https://raw.githubusercontent.com/inSeas0n/inSeas0n/main/catalog.json
-- Related Repos: https://github.com/inSeas0n/MathAbstract, https://github.com/inSeas0n/Engram, https://github.com/inSeas0n/SphereLUT
+- Related Repos: https://github.com/inSeas0n/MathAbstract, https://github.com/inSeas0n/kernelguard-frontier, https://github.com/inSeas0n/bpfcert-frontier

@@ -1,0 +1,184 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/mathlib-initiative/formalization.yaml/main/schema/v0.4.schema.json
+version: "v0.4"
+
+project:
+  name: "dred-egglog (DRed-CC v2): Zero-Axiom Pure-Init Lean 4.37.0 Formalization of Decremental Egglog, DRed-Extract & Stratified DRed-TMS"
+  description: >-
+    Literally zero-axiom Pure Init-only Lean 4 (v4.37.0, 0 Mathlib, 0 propext, 0 Classical.choice,
+    0 Quot.sound, 0 sorryAx, 0 native_decide, 0 Lean.ofReduceBool, 0 grind) formalization of
+    Proof-Carrying Decremental Egglog (DRed-CC v2), Incremental Proof-Carrying Extraction
+    (DRed-Extract), and 2-Pass Stratified Truth Maintenance (DRed-TMS). Proves 19 flagship
+    theorems (T1 well-founded no-ghosts, T2a-e Rank-MSF bottleneck optimality and cut re-linking,
+    T3a-b Knaster-Tarski sandwich and pointwise exactness, T4a-c unique forest walks and equality
+    proof interpreter soundness, T6a-d strictly-superior extraction optimality and synthesized
+    proof soundness, and T7a-d 2-pass stratified negation uniqueness, anti-monotone defeater
+    retraction, support eviction, and RebuildFromBase exactness), paired with 8 genuine
+    kernel-failing negative controls (lean/neg/), 20 executable golden vectors checked bit-exact
+    against the zero-dependency Go runtime (engine, Extractor, cmd/dred-proof-cli, cmd/dred-tms),
+    and a 15-check Z3 proof/counterexample suite (7 UNSAT + 8 SAT).
+  authors:
+    - "Jordan D. Endres"
+  responsible_maintainers:
+    - "Jordan D. Endres"
+  license: "MIT"
+
+classification:
+  arxiv:
+    - "cs.LO"
+    - "cs.PL"
+    - "cs.DS"
+    - "cs.DB"
+  msc2020:
+    - "68V15"
+    - "68V20"
+    - "68Q60"
+    - "68W05"
+
+sources:
+  - title: "Proof-Carrying Decremental Egglog (DRed-CC v2): Well-Founded Rank-MSF Connectivity, Zero-Ghost Proof Extraction, and Pure Init-Only Lean 4 Certificate Emission"
+    authors:
+      - "Jordan D. Endres"
+    id: "https://doi.org/10.5281/zenodo.25168014"
+    type: "preprint"
+    location: "paper/main.tex (Concept DOI 10.5281/zenodo.25168014)"
+    relationship: "original"
+    note: "Canonical Zenodo Concept DOI for all versions of dred-egglog."
+
+related_formalizations:
+  - id: "https://github.com/pmhayden/passive-quantum-memory"
+    relationship: "other"
+    note: >-
+      Structural alignment with the Palomar minimal-import Challenge.lean, formalization.yaml
+      (v0.4), and comparator.json verification convention (arXiv:2611.21749); mathematically
+      independent zero-axiom Pure-Init Lean 4.37.0 formalization of decremental e-graphs,
+      cost extraction, and 2-pass stratified truth maintenance.
+
+automation:
+  methods:
+    - method: "agent"
+      models:
+        - "Gemini 4 Neon xHigh"
+      framework: "Antigravity"
+      tool_setup: "Pure-Init Lean 4.37.0 Lake build, #guard_msgs zero-axiom pinning (permitted_axioms = []), 8/8 kernel negative controls, 20 differential Go golden vectors, Z3 T1-T7 + 8 CEs, and agy-verify 5-kernel replay"
+      cost:
+        hardware: "CPU-only Lean 4.37.0 verification (0 B GPU)"
+  notes: >-
+    Research direction, formalization design, and verification gates were directed and reviewed
+    by Jordan D. Endres with AI assistance from Gemini 4 Neon xHigh; all 19 Lean 4.37.0 flagship
+    theorems, 8 failing negative controls, 20 Go differential golden vectors, Z3 T1-T7 checks,
+    and independent external kernel replays (leanchecker-paranoid, nanoda_bin, con-leche, con-ron)
+    were independently machine-checked. Affiliation Disclaimer: This work is independent research
+    by Jordan D. Endres and is not affiliated with, endorsed by, sponsored by, or officially
+    connected to Google LLC, Google DeepMind, Alphabet Inc., or Springer Nature / Nature
+    Portfolio.
+
+status:
+  scope: >-
+    Covers all 19 zero-axiom flagship theorems (T1, T2a-e, T3a-b, T4a-c, T6a-d, T7a-d) in
+    lean/DecrementalEgglog.lean (mirrored byte-exact in formal/DecrementalEgglog.lean),
+    restated and #guard_msgs-pinned to zero axioms in lean/Challenge.lean, audited across all
+    29 public theorems in lean/VerifyAxioms.lean, paired with 20 golden vectors in
+    artifacts/golden_vectors.json (via lean/EmitGoldenVectors.lean) and 8 failing kernel
+    negative controls in lean/neg/.
+  sorry_count: 0
+  sorry_in_definitions: 0
+  axioms: []
+  lean_toolchain: "leanprover/lean4:v4.37.0"
+  challenge_file: "lean/Challenge.lean"
+  verification_command: "cd lean && lake build && lake env lean -D warningAsError=true -D warn.sorry=true VerifyAxioms.lean && lake env lean -D warningAsError=true -D warn.sorry=true Challenge.lean"
+  main_results:
+    - declaration: "DecrementalEgglog.well_founded_no_ghosts"
+      file: "lean/DecrementalEgglog.lean"
+      sorry_count: 0
+      axioms: []
+      comparator_config: "comparator.json"
+    - declaration: "DecrementalEgglog.msf_survival_bottleneck_iff"
+      file: "lean/DecrementalEgglog.lean"
+      sorry_count: 0
+      axioms: []
+      comparator_config: "comparator.json"
+    - declaration: "DecrementalEgglog.msf_rank_bottleneck_iff"
+      file: "lean/DecrementalEgglog.lean"
+      sorry_count: 0
+      axioms: []
+      comparator_config: "comparator.json"
+    - declaration: "DecrementalEgglog.relink_preserves_acyclic"
+      file: "lean/DecrementalEgglog.lean"
+      sorry_count: 0
+      axioms: []
+      comparator_config: "comparator.json"
+    - declaration: "DecrementalEgglog.msf_relink_preserves_max_msf"
+      file: "lean/DecrementalEgglog.lean"
+      sorry_count: 0
+      axioms: []
+      comparator_config: "comparator.json"
+    - declaration: "DecrementalEgglog.msf_relink_preserves_min_msf"
+      file: "lean/DecrementalEgglog.lean"
+      sorry_count: 0
+      axioms: []
+      comparator_config: "comparator.json"
+    - declaration: "DecrementalEgglog.dred_cc_sandwich"
+      file: "lean/DecrementalEgglog.lean"
+      sorry_count: 0
+      axioms: []
+      comparator_config: "comparator.json"
+    - declaration: "DecrementalEgglog.decremental_exactness_pointwise"
+      file: "lean/DecrementalEgglog.lean"
+      sorry_count: 0
+      axioms: []
+      comparator_config: "comparator.json"
+    - declaration: "DecrementalEgglog.forest_simple_walk_unique"
+      file: "lean/DecrementalEgglog.lean"
+      sorry_count: 0
+      axioms: []
+      comparator_config: "comparator.json"
+    - declaration: "DecrementalEgglog.proofStep_eval_sound"
+      file: "lean/DecrementalEgglog.lean"
+      sorry_count: 0
+      axioms: []
+      comparator_config: "comparator.json"
+    - declaration: "DecrementalEgglog.extract_surviving_forest_proof"
+      file: "lean/DecrementalEgglog.lean"
+      sorry_count: 0
+      axioms: []
+      comparator_config: "comparator.json"
+    - declaration: "DecrementalEgglog.strict_superior_no_ghost_costs"
+      file: "lean/DecrementalEgglog.lean"
+      sorry_count: 0
+      axioms: []
+      comparator_config: "comparator.json"
+    - declaration: "DecrementalEgglog.knuth_fixpoint_globally_optimal"
+      file: "lean/DecrementalEgglog.lean"
+      sorry_count: 0
+      axioms: []
+      comparator_config: "comparator.json"
+    - declaration: "DecrementalEgglog.dred_extract_exact_optimum"
+      file: "lean/DecrementalEgglog.lean"
+      sorry_count: 0
+      axioms: []
+      comparator_config: "comparator.json"
+    - declaration: "DecrementalEgglog.explain_extraction_synth_sound"
+      file: "lean/DecrementalEgglog.lean"
+      sorry_count: 0
+      axioms: []
+      comparator_config: "comparator.json"
+    - declaration: "DecrementalEgglog.tms_stratified_eval_unique"
+      file: "lean/DecrementalEgglog.lean"
+      sorry_count: 0
+      axioms: []
+      comparator_config: "comparator.json"
+    - declaration: "DecrementalEgglog.tms_retract_defeater_restores"
+      file: "lean/DecrementalEgglog.lean"
+      sorry_count: 0
+      axioms: []
+      comparator_config: "comparator.json"
+    - declaration: "DecrementalEgglog.tms_retract_support_evicts"
+      file: "lean/DecrementalEgglog.lean"
+      sorry_count: 0
+      axioms: []
+      comparator_config: "comparator.json"
+    - declaration: "DecrementalEgglog.tms_incremental_rebuild_exact"
+      file: "lean/DecrementalEgglog.lean"
+      sorry_count: 0
+      axioms: []
+      comparator_config: "comparator.json"

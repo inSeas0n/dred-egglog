@@ -27,29 +27,56 @@ jobs:
           PY
           sha256sum -c SHA256SUMS.txt
 
-      - name: Install Lean 4.36.0 via elan
+      - name: Install Lean 4.37.0 via elan
         run: |
-          curl -sSf https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain leanprover/lean4:v4.36.0
+          curl -sSf https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain leanprover/lean4:v4.37.0
           echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
 
-      - name: Kernel-check Lean 4.36.0 theorems (zero axioms) and negative controls
+      - name: Kernel-check Lean 4.37.0 Lake/Palomar suite (0 axioms), golden vectors, and 8 negative controls
         run: |
           lean --version
-          out="$(lean -D warningAsError=true -D warn.sorry=true formal/DecrementalEgglog.lean 2>&1)"
-          printf '%s\n' "$out"
-          axiom_lines="$(printf '%s\n' "$out" | grep -c 'does not depend on any axioms')"
-          echo "Zero-axiom theorems verified: $axiom_lines"
-          test "$axiom_lines" -eq 15
-          if printf '%s\n' "$out" | grep -q 'depends on axioms:'; then
-            echo "ERROR: unexpected axiom dependency detected"
+          cmp -s lean/DecrementalEgglog.lean formal/DecrementalEgglog.lean
+          (
+            cd lean
+            lake build
+            vout="$(lake env lean -D warningAsError=true -D warn.sorry=true VerifyAxioms.lean 2>&1)"
+            printf '%s\n' "$vout"
+            vcount="$(printf '%s\n' "$vout" | grep -c 'does not depend on any axioms')"
+            echo "VerifyAxioms zero-axiom theorems verified: $vcount"
+            test "$vcount" -ge 19
+            if printf '%s\n' "$vout" | grep -q 'depends on axioms:'; then
+              echo "ERROR: unexpected axiom dependency in VerifyAxioms.lean"
+              exit 1
+            fi
+            lake env lean -D warningAsError=true -D warn.sorry=true Challenge.lean
+            lake env lean -D warningAsError=true -D warn.sorry=true --run EmitGoldenVectors.lean
+            neg_count=0
+            for neg in neg/neg_*.lean; do
+              if lake env lean -D warningAsError=true -D warn.sorry=true "$neg"; then
+                echo "ERROR: negative control $neg unexpectedly passed typechecking"
+                exit 1
+              else
+                neg_count=$((neg_count + 1))
+                echo "OK: negative control $neg failed kernel checking as expected"
+              fi
+            done
+            echo "Lean negative controls failed as expected: $neg_count"
+            test "$neg_count" -ge 8
+          )
+          git diff --exit-code artifacts/golden_vectors.json
+          fout="$(lean -D warningAsError=true -D warn.sorry=true formal/DecrementalEgglog.lean 2>&1)"
+          printf '%s\n' "$fout"
+          fcount="$(printf '%s\n' "$fout" | grep -c 'does not depend on any axioms')"
+          echo "Standalone formal/DecrementalEgglog.lean zero-axiom theorems: $fcount"
+          test "$fcount" -ge 19
+          if printf '%s\n' "$fout" | grep -q 'depends on axioms:'; then
+            echo "ERROR: unexpected axiom dependency in formal/DecrementalEgglog.lean"
             exit 1
           fi
           for neg in formal/neg_retracted_edge.lean formal/neg_non_msf_cycle.lean formal/neg_ghost_cycle_rank.lean formal/neg_ghost_cost_cycle.lean; do
-            if lean "$neg"; then
-              echo "ERROR: negative control $neg unexpectedly passed typechecking"
+            if lean -D warningAsError=true -D warn.sorry=true "$neg"; then
+              echo "ERROR: legacy negative control $neg unexpectedly passed"
               exit 1
-            else
-              echo "OK: negative control $neg failed typechecking as expected"
             fi
           done
 
@@ -57,19 +84,20 @@ jobs:
         uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
+          cache: false
 
-      - name: Run Go vet and race-enabled test suite (with live Lean 4.36.0 emitter checks)
+      - name: Run Go vet and race-enabled test suite (Engine, DRed-Extract, dual CLIs, golden vectors, PureInit437)
         run: |
           go version
           go vet ./...
-          go test -race -count=1 ./...
+          go test -race -p 2 -parallel 2 -count=1 ./...
 
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
 
-      - name: Run Z3 formal verification and counterexample suite
+      - name: Run Z3 T1-T7 formal verification and counterexample suite
         run: |
           python3 -m pip install --upgrade pip z3-solver
           python3 formal/z3_proof_dred_cc.py
