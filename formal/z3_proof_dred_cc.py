@@ -17,6 +17,9 @@ Checks:
     (T3) DRed-CC Sandwich Theorem: EDB <= S1 <= S* and S2 = lfp_{>= S1}(T) => S2 == S* (unbounded poset).
     (T4) Non-Invertible Min-Depth Lattice Monotonicity: join=min Semilattice + upward-closed (d < D_max).
     (T5) F1 Skolem termRank Soundness: including termRank(u), termRank(v) in congRank prevents Skolem cycles.
+    (T6) Strictly-Superior Extraction: CostSupported implies zero ghost cost cycles (N=4 exhaustive).
+    (T7) DRed-TMS 2-Pass Stratified Exactness: unique Stratum-1 model, anti-monotone defeater retraction,
+         support eviction, and exact parity against RebuildFromBase.
 
   Counterexample Witnesses (WITNESS SAT):
     (CE-1a) Self-supporting congruence + injective rule cycle defeats ref-counting / unranked deletion.
@@ -24,6 +27,9 @@ Checks:
     (CE-1d) Per-edge exclusion check (path in G \ {d}) still admits mutual 2-edge ghost cycle cc1 <-> cc2.
     (CE-4c) Lattice-triggered union self-lock defeats naive subLat(C)-only watcher checks on G_equiv.
     (CE-Skolem) Omitting termRank from congRank admits a Skolem congruence-rule ghost cycle.
+    (CE-6) Non-strict superiority (cost <= parent) admits self-supporting ghost cost cycle.
+    (CE-7a) Non-stratified mutual Stratum-1 negation cycle admits 2 distinct consistent models.
+    (CE-7b) Stale-defeater monotone Stratum-1 incremental update diverges from RebuildFromBase.
 """
 from z3 import (
     Solver, Bool, Int, Function, BoolSort, IntSort,
@@ -413,6 +419,110 @@ def falsify_ce6_ghost_cost_cycle_without_strict_superiority() -> None:
     )
 
 
+def proof_t7_tms_stratified_exactness() -> None:
+    """
+    Theorem T7 (Z3 Exhaustive Stratified TMS Verification, N=4 targets):
+    For any converged Stratum-0 state (supported_inc == supported_reb, defeated_inc == defeated_reb)
+    and guarded Pass-2 Stratum-1 rule open(x) <-> supported(x) AND NOT defeated(x):
+      (a) Any two Stratum-1 models m1, m2 satisfying the rule agree identically on every target;
+      (b) Retracting a defeater while keeping support transitions open(x) from False to True;
+      (c) Retracting sole support forces open(x) = False regardless of defeater state;
+      (d) Incremental Pass-2 evaluation equals RebuildFromBase Pass-2 evaluation pointwise.
+    Negating the conjunction of (a)-(d) is UNSAT.
+    """
+    N = 4
+    s = Solver()
+    sup_inc = [Bool(f"t7_sup_inc_{i}") for i in range(N)]
+    def_inc = [Bool(f"t7_def_inc_{i}") for i in range(N)]
+    sup_reb = [Bool(f"t7_sup_reb_{i}") for i in range(N)]
+    def_reb = [Bool(f"t7_def_reb_{i}") for i in range(N)]
+    m1 = [Bool(f"t7_m1_{i}") for i in range(N)]
+    m2 = [Bool(f"t7_m2_{i}") for i in range(N)]
+
+    # Stratum-0 decremental exactness from T1-T3: S0_inc == S0_reb pointwise
+    for i in range(N):
+        s.add(sup_inc[i] == sup_reb[i])
+        s.add(def_inc[i] == def_reb[i])
+        s.add(m1[i] == And(sup_inc[i], Not(def_inc[i])))
+        s.add(m2[i] == And(sup_inc[i], Not(def_inc[i])))
+
+    open_inc = [And(sup_inc[i], Not(def_inc[i])) for i in range(N)]
+    open_reb = [And(sup_reb[i], Not(def_reb[i])) for i in range(N)]
+
+    # Defeater-retraction transition on target 0 (supported stays True; defeated flips True -> False)
+    sup0_before, def0_before = Bool("t7_sup0_b"), Bool("t7_def0_b")
+    sup0_after, def0_after = Bool("t7_sup0_a"), Bool("t7_def0_a")
+    s.add(sup0_before, def0_before, sup0_after, Not(def0_after))
+    open0_before = And(sup0_before, Not(def0_before))
+    open0_after = And(sup0_after, Not(def0_after))
+
+    # Support-eviction transition on target 1 (supported flips to False, arbitrary defeater)
+    sup1_after, def1_after = Bool("t7_sup1_a"), Bool("t7_def1_a")
+    s.add(Not(sup1_after))
+    open1_after = And(sup1_after, Not(def1_after))
+
+    bad = Or(
+        Or([m1[i] != m2[i] for i in range(N)]),
+        Or([open_inc[i] != open_reb[i] for i in range(N)]),
+        open0_before,
+        Not(open0_after),
+        open1_after,
+    )
+    s.add(bad)
+    prove_unsat(
+        "T7: DRed-TMS 2-pass stratified exactness (uniqueness, defeater restoration, support eviction, RebuildFromBase parity)",
+        s,
+    )
+
+
+def falsify_ce7a_non_stratified_mutual_negation() -> None:
+    """
+    CE-7a: Unstratified mutual Stratum-1 negation (active(0) <-> NOT active(1) AND
+    active(1) <-> NOT active(0)) breaks stratification and admits TWO strictly distinct
+    consistent models m1 != m2 (WITNESS SAT).
+    """
+    s = Solver()
+    m1_0, m1_1 = Bool("ce7a_m1_0"), Bool("ce7a_m1_1")
+    m2_0, m2_1 = Bool("ce7a_m2_0"), Bool("ce7a_m2_1")
+    # Both m1 and m2 satisfy the mutual Stratum-1 negation rules:
+    s.add(m1_0 == Not(m1_1), m1_1 == Not(m1_0))
+    s.add(m2_0 == Not(m2_1), m2_1 == Not(m2_0))
+    # Yet m1 and m2 disagree strictly:
+    s.add(Or(m1_0 != m2_0, m1_1 != m2_1))
+    verify_counterexample_sat(
+        "CE-7a: Non-stratified mutual Stratum-1 negation admits 2 distinct consistent models (m1 != m2)",
+        s,
+    )
+
+
+def falsify_ce7b_stale_defeater_monotone_s1() -> None:
+    """
+    CE-7b: Naive monotone-only incremental Stratum-1 engine caches open(x) = False while
+    defeater settled(x) was present and fails to re-evaluate NOT settled(x) after retracting
+    the defeater, diverging strictly from RebuildFromBase (WITNESS SAT).
+    """
+    s = Solver()
+    supported = Bool("ce7b_supported")
+    defeated_before = Bool("ce7b_defeated_before")
+    defeated_after = Bool("ce7b_defeated_after")
+    stale_s1_after = Bool("ce7b_stale_s1_after")
+    rebuild_s1_after = Bool("ce7b_rebuild_s1_after")
+
+    # Supported conjecture had a defeater that is now retracted:
+    s.add(supported, defeated_before, Not(defeated_after))
+    # Naive monotone-only S1 update only shrinks open set when facts are deleted (never restores):
+    open_before = And(supported, Not(defeated_before))
+    s.add(stale_s1_after == And(open_before, supported))
+    # Exact RebuildFromBase Pass-2 evaluation:
+    s.add(rebuild_s1_after == And(supported, Not(defeated_after)))
+    # Witness: stale monotone S1 diverges strictly from RebuildFromBase!
+    s.add(stale_s1_after != rebuild_s1_after)
+    verify_counterexample_sat(
+        "CE-7b: Stale-defeater monotone Stratum-1 incremental update diverges from RebuildFromBase",
+        s,
+    )
+
+
 if __name__ == "__main__":
     print("=== Z3 Formal Verification & Falsification Suite for Decremental Egglog ===")
     proof_t1_well_founded_no_ghosts()
@@ -421,10 +531,13 @@ if __name__ == "__main__":
     proof_t4_min_depth_monotonicity()
     proof_t5_skolem_term_rank_soundness()
     proof_t6_strict_superior_extraction_no_ghost_costs()
+    proof_t7_tms_stratified_exactness()
     falsify_ce1a_congruence_rule_cycle()
     falsify_ce1b_pure_congruence_cycle()
     falsify_ce1d_per_edge_exclusion()
     falsify_ce4c_lattice_union_self_lock()
     falsify_ce_skolem_term_rank_inversion()
     falsify_ce6_ghost_cost_cycle_without_strict_superiority()
-    print("=== ALL 12 Z3 CHECKS PASSED (6 UNSAT THEOREMS + 6 SAT COUNTEREXAMPLES) ===")
+    falsify_ce7a_non_stratified_mutual_negation()
+    falsify_ce7b_stale_defeater_monotone_s1()
+    print("=== ALL 15 Z3 CHECKS PASSED (7 UNSAT THEOREMS + 8 SAT COUNTEREXAMPLES) ===")

@@ -1,6 +1,7 @@
 /-
-  DecrementalEgglog.lean — Pure Lean 4.36.0 (`Init`-only, zero external dependencies, zero Mathlib)
-  kernel-checked formalization of the four core theorems of Proof-Carrying Decremental Egglog (DRed-CC v2):
+  DecrementalEgglog.lean — Pure Lean 4.37.0 (`Init`-only, zero external dependencies, zero Mathlib)
+  kernel-checked formalization of Proof-Carrying Decremental Egglog (DRed-CC v2), Incremental
+  Proof-Carrying Extraction (DRed-Extract), and 2-Pass Stratified Truth Maintenance (DRed-TMS):
 
     1. Theorem T1 (`well_founded_no_ghosts`):
        Over an arbitrary universe `α` of derivation items (equivalence edges, Datalog facts,
@@ -38,14 +39,30 @@
          using ONLY surviving active (`t < epoch`) hypotheses, with full congruence (`congr1`/`congr2`),
          symmetry, transitivity, and reflexivity.
 
+    5. Theorem T6 (`strict_superior_no_ghost_costs`, `knuth_fixpoint_globally_optimal`,
+       `dred_extract_exact_optimum`, `explain_extraction_synth_sound`):
+       Strictly-Superior Decremental Cost Extraction (`DRed-Extract`) zero-ghost well-foundedness,
+       Knuth-Dijkstra global optimality, exact optimum characterization, and synthesized
+       `synth_*` proof-carrying extraction soundness.
+
+    6. Theorem T7 (`tms_stratified_eval_unique`, `tms_retract_defeater_restores`,
+       `tms_retract_support_evicts`, `tms_incremental_rebuild_exact`):
+       DRed-TMS 2-Pass Stratified Negation Exactness over converged Stratum-0 DRed-CC fixpoints:
+       unique minimal Stratum-1 model, anti-monotone restoration upon defeater retraction,
+       zero-ghost eviction upon sole-support retraction, and end-to-end pointwise exactness
+       against full `RebuildFromBase`.
+
   Scope Disclosure:
-    This file kernel-checks Theorems T1, T2, T3, and T4 directly in Lean 4.36.0's core `Init`
-    logic (`#print axioms` audited at EOF; zero `sorryAx`, zero custom axioms).
-    Theorem T5 (F1 Skolem `termRank` congruence acyclicity) and explicit SAT falsification models
-    (CE-1a, CE-1b, CE-1d, CE-4c, CE-Skolem) are verified in `z3_proof_dred_cc.py`.
-    The concrete Go runtime (Tier-S/Tier-L LCT+ETT, DLL buckets, rule matcher, ProofDAG, Lean
-    proof emitter) is verified via differential & fuzz tests against `FullRebuildOracle` and direct
-    `lean` compilation in `proof_explain_test.go`, `adversarial_test.go`, and `fuzz_test.go`.
+    This file kernel-checks Theorems T1, T2, T3, T4, T6, and T7 (19 flagship theorems) directly
+    in Lean 4.37.0's core `Init` logic with literally zero axioms (`does not depend on any axioms`
+    — zero `propext`, zero `Classical.choice`, zero `Quot.sound`, zero `sorryAx`, zero Mathlib).
+    Theorem T5 (F1 Skolem `termRank` congruence acyclicity), bounded T1–T7 proofs, and explicit
+    SAT falsification models (CE-1a, CE-1b, CE-1d, CE-4c, CE-Skolem, CE-6, CE-7a, CE-7b) are
+    verified in `formal/z3_proof_dred_cc.py`.
+    The concrete Go runtime (Tier-S/Tier-L LCT+ETT, DRed-Extract, PureInit437 `dred-proof-cli`,
+    and `dred-tms`) is verified via golden-vector differential parity, fuzzing, and live Lean
+    4.37.0 compilation across `golden_vectors_test.go`, `extract_test.go`, `lean_emit_test.go`,
+    `proof_explain_test.go`, `adversarial_test.go`, and `cmd/dred-{proof-cli,tms}`.
 -/
 
 namespace DecrementalEgglog
@@ -1401,6 +1418,159 @@ theorem explain_extraction_synth_sound {Term : Type u} {Leaf : Type v} {α : Typ
   exact proofStep_eval_sound F.adj app1 app2 eval f1 f2 hApp1 hApp2 t hActiveSound
     (compileExtractProof ew) orig (embedExtractExpr mkLeaf app1 app2 e) hVal hAct
 
+-- =============================================================================
+-- SECTION 6: Theorem T7 — DRed-TMS 2-Pass Stratified Negation Exactness
+-- =============================================================================
+
+/-- Converged Stratum-0 monotone state over an arbitrary universe `α` of targets
+    (modeling e-class quotiented `active_conjecture` / `published_record` support
+    and monotone `settled` / `record_beaten` defeaters from `DRed-CC`). -/
+structure Stratum0State (α : Type u) where
+  supported : α → Bool
+  defeated  : α → Bool
+
+/-- Deterministic Pass-2 stratified evaluation (`active(x) := supported(x) && !defeated(x)`),
+    matching `cmd/dred-tms` Stratum-1 rules (`conjecture_open` and `record_unbeaten`)
+    with strictly zero Stratum-1 self-dependency. -/
+def evalStratum1 {α : Type u} (S0 : Stratum0State α) (x : α) : Bool :=
+  S0.supported x && !(S0.defeated x)
+
+/-- A Stratum-1 Boolean model `m` satisfies the guarded stratified TMS rule over fixed
+    Stratum-0 state `S0` iff `m x = true ↔ S0.supported x = true ∧ S0.defeated x = false`. -/
+def SatisfiesTms {α : Type u} (S0 : Stratum0State α) (m : α → Bool) : Prop :=
+  ∀ x, m x = true ↔ S0.supported x = true ∧ S0.defeated x = false
+
+/-- `evalStratum1 S0` constructively satisfies the guarded stratified TMS specification. -/
+theorem evalStratum1_satisfies {α : Type u} (S0 : Stratum0State α) :
+    SatisfiesTms S0 (evalStratum1 S0) := by
+  intro x
+  unfold evalStratum1
+  cases hs : S0.supported x <;> cases hd : S0.defeated x
+  · constructor
+    · intro h; cases h
+    · intro h; cases h.1
+  · constructor
+    · intro h; cases h
+    · intro h; cases h.1
+  · constructor
+    · intro _; exact ⟨rfl, rfl⟩
+    · intro _; rfl
+  · constructor
+    · intro h; cases h
+    · intro h; cases h.2
+
+/--
+  Theorem T7a (`tms_stratified_eval_unique`):
+  Uniqueness of the Stratum-1 Stratified Model: for ANY fixed Stratum-0 state `S0` and any
+  two Stratum-1 models `m1, m2` satisfying the guarded rule
+  `active(x) ↔ supported(x, S0) ∧ ¬defeated(x, S0)` (zero Stratum-1 self-dependency),
+  `m1` and `m2` agree point-for-point (`∀ x, m1 x = m2 x`).
+-/
+theorem tms_stratified_eval_unique {α : Type u} (S0 : Stratum0State α)
+    (m1 m2 : α → Bool)
+    (h1 : SatisfiesTms S0 m1) (h2 : SatisfiesTms S0 m2) :
+    ∀ x, m1 x = m2 x := by
+  intro x
+  cases hm1 : m1 x <;> cases hm2 : m2 x
+  · rfl
+  · have hTrue : m1 x = true := (h1 x).mpr ((h2 x).mp hm2)
+    rw [hm1] at hTrue
+    cases hTrue
+  · have hTrue : m2 x = true := (h2 x).mpr ((h1 x).mp hm1)
+    rw [hm2] at hTrue
+    cases hTrue
+  · rfl
+
+/--
+  Theorem T7b (`tms_retract_defeater_restores`):
+  Anti-Monotonicity in Defeaters: if target `x` remains supported in Stratum-0 while retracting
+  a defeater transitions `defeated(x, S0) = true` to `defeated(x, S0') = false`, then
+  Pass-2 Stratum-1 evaluation cleanly transitions `evalStratum1` from `false` to `true`
+  (refuting naive monotone-only incremental Stratum-1 updates).
+-/
+theorem tms_retract_defeater_restores {α : Type u}
+    (S0 S0' : Stratum0State α) (x : α)
+    (hSup0 : S0.supported x = true)
+    (hDef0 : S0.defeated x = true)
+    (hSup1 : S0'.supported x = true)
+    (hDef1 : S0'.defeated x = false) :
+    evalStratum1 S0 x = false ∧ evalStratum1 S0' x = true := by
+  unfold evalStratum1
+  rw [hSup0, hDef0, hSup1, hDef1]
+  exact ⟨rfl, rfl⟩
+
+/--
+  Theorem T7c (`tms_retract_support_evicts`):
+  Zero-Ghost Support Eviction: retracting the sole Stratum-0 support (`supported(x, S0') = false`)
+  forces `evalStratum1 S0' x = false` regardless of defeater state.
+-/
+theorem tms_retract_support_evicts {α : Type u}
+    (S0' : Stratum0State α) (x : α)
+    (hNoSup : S0'.supported x = false) :
+    evalStratum1 S0' x = false := by
+  unfold evalStratum1
+  rw [hNoSup]
+  rfl
+
+/-- Boolean readout reflection linking a Stratum-0 Boolean indicator `b : α → Bool`
+    to a propositional Stratum-0 fixpoint predicate `P : α → Prop`. -/
+def ReflectsPred {α : Type u} (b : α → Bool) (P : α → Prop) : Prop :=
+  ∀ x, b x = true ↔ P x
+
+private theorem bool_eq_of_iff {b1 b2 : Bool} (h : b1 = true ↔ b2 = true) : b1 = b2 := by
+  cases b1 <;> cases b2
+  · rfl
+  · cases h.mpr rfl
+  · cases h.mp rfl
+  · rfl
+
+/--
+  Theorem T7d (`tms_incremental_rebuild_exact`):
+  End-to-End 2-Pass Stratified TMS Exactness vs. `RebuildFromBase`:
+  Combining DRed-CC Stratum-0 decremental exactness (Theorems T1 + T3, yielding pointwise
+  equivalence of both incremental support and incremental monotone defeaters against
+  from-scratch `Derivable`) with fresh Pass-2 Stratum-1 evaluation yields pointwise equality
+  `evalStratum1 S0_inc x = evalStratum1 S0_reb x` against full `RebuildFromBase`.
+-/
+theorem tms_incremental_rebuild_exact {α : Type u}
+    (BaseSup BaseDef : α → Prop)
+    (RuleSup RuleDef : List α → α → Prop)
+    (SupS1 SupS2 DefS1 DefS2 : α → Prop)
+    (rankSup rankDef : α → Nat)
+    (hSupP1 : RankSupported BaseSup RuleSup SupS1 rankSup)
+    (hSupClosed : ∀ x, ImmediateConsequence BaseSup RuleSup SupS2 x → SupS2 x)
+    (hSupMin : ∀ Y : α → Prop,
+        (∀ x, ImmediateConsequence BaseSup RuleSup Y x → Y x) →
+        (∀ x, SupS1 x → Y x) →
+        (∀ x, SupS2 x → Y x))
+    (hDefP1 : RankSupported BaseDef RuleDef DefS1 rankDef)
+    (hDefClosed : ∀ x, ImmediateConsequence BaseDef RuleDef DefS2 x → DefS2 x)
+    (hDefMin : ∀ Y : α → Prop,
+        (∀ x, ImmediateConsequence BaseDef RuleDef Y x → Y x) →
+        (∀ x, DefS1 x → Y x) →
+        (∀ x, DefS2 x → Y x))
+    (S0_inc S0_reb : Stratum0State α)
+    (hIncSup : ReflectsPred S0_inc.supported SupS2)
+    (hIncDef : ReflectsPred S0_inc.defeated DefS2)
+    (hRebSup : ReflectsPred S0_reb.supported (Derivable BaseSup RuleSup))
+    (hRebDef : ReflectsPred S0_reb.defeated (Derivable BaseDef RuleDef)) :
+    ∀ x, evalStratum1 S0_inc x = evalStratum1 S0_reb x := by
+  have hSupExact : ∀ x, SupS2 x ↔ Derivable BaseSup RuleSup x :=
+    decremental_exactness_pointwise BaseSup RuleSup SupS1 SupS2 rankSup hSupP1 hSupClosed hSupMin
+  have hDefExact : ∀ x, DefS2 x ↔ Derivable BaseDef RuleDef x :=
+    decremental_exactness_pointwise BaseDef RuleDef DefS1 DefS2 rankDef hDefP1 hDefClosed hDefMin
+  intro x
+  have hSupBool : S0_inc.supported x = S0_reb.supported x :=
+    bool_eq_of_iff
+      ⟨fun h => (hRebSup x).mpr ((hSupExact x).mp ((hIncSup x).mp h)),
+       fun h => (hIncSup x).mpr ((hSupExact x).mpr ((hRebSup x).mp h))⟩
+  have hDefBool : S0_inc.defeated x = S0_reb.defeated x :=
+    bool_eq_of_iff
+      ⟨fun h => (hRebDef x).mpr ((hDefExact x).mp ((hIncDef x).mp h)),
+       fun h => (hIncDef x).mpr ((hDefExact x).mpr ((hRebDef x).mp h))⟩
+  unfold evalStratum1
+  rw [hSupBool, hDefBool]
+
 end DecrementalEgglog
 
 -- =============================================================================
@@ -1421,3 +1591,7 @@ end DecrementalEgglog
 #print axioms DecrementalEgglog.knuth_fixpoint_globally_optimal
 #print axioms DecrementalEgglog.dred_extract_exact_optimum
 #print axioms DecrementalEgglog.explain_extraction_synth_sound
+#print axioms DecrementalEgglog.tms_stratified_eval_unique
+#print axioms DecrementalEgglog.tms_retract_defeater_restores
+#print axioms DecrementalEgglog.tms_retract_support_evicts
+#print axioms DecrementalEgglog.tms_incremental_rebuild_exact

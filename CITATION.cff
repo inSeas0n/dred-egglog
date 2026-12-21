@@ -2,16 +2,16 @@ cff-version: 1.2.0
 message: "If you use this software, Lean 4 / Z3 formalizations, or technical manuscript, please cite this repository. Source code, tests, and formal proof artifacts are MIT-licensed; the technical manuscript in paper/ is CC-BY-4.0."
 title: "Proof-Carrying Decremental Egglog (DRed-CC v2): Well-Founded Rank-MSF Connectivity, Zero-Ghost Proof Extraction, and Pure Init-Only Lean 4 Certificate Emission"
 type: software
-version: "1.1.0"
-date-released: "2026-12-17"
-doi: "10.5281/zenodo.25316871"
+version: "1.2.0"
+date-released: "2026-12-21"
+doi: "10.5281/zenodo.25168014"
 identifiers:
   - type: doi
-    value: "10.5281/zenodo.25316871"
-    description: "Zenodo archival DOI for v1.1.0"
-  - type: doi
     value: "10.5281/zenodo.25168014"
-    description: "Zenodo concept DOI representing all versions (latest release)"
+    description: "Zenodo concept DOI representing all versions (v1.2.0 archival DOI minted on release)"
+  - type: doi
+    value: "10.5281/zenodo.25316871"
+    description: "Zenodo archival DOI for prior v1.1.0 release"
 license:
   - MIT
   - CC-BY-4.0
@@ -30,6 +30,7 @@ keywords:
   - congruence-closure
   - decremental-algorithms
   - delete-and-rederive
+  - truth-maintenance-system
   - link-cut-trees
   - euler-tour-trees
   - minimum-spanning-forest
