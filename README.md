@@ -8,7 +8,7 @@
 
 <p align="center">
   <a href="https://github.com/inSeas0n/dred-egglog/releases"><img src="https://img.shields.io/badge/Version-v1.2.0-3085ff?style=flat-square" alt="Version v1.2.0"></a>
-  <a href="https://doi.org/10.5281/zenodo.25168014"><img src="https://img.shields.io/badge/Concept_DOI-10.5281%2Fzenodo.25168014-3085ff?style=flat-square" alt="Concept DOI"></a>
+  <a href="https://doi.org/10.5281/zenodo.25502075"><img src="https://img.shields.io/badge/DOI-10.5281%2Fzenodo.25502075-3085ff?style=flat-square" alt="DOI 10.5281/zenodo.25502075"></a>
   <a href="https://github.com/inSeas0n/dred-egglog/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/inSeas0n/dred-egglog/ci.yml?branch=main&style=flat-square&label=CI" alt="CI"></a>
   <a href="LICENSE-MIT"><img src="https://img.shields.io/badge/License-MIT_%2F_CC--BY--4.0-30b89b?style=flat-square" alt="Licenses: MIT and CC-BY-4.0"></a>
   <a href="https://jordanendres.com/systems#dred-egglog"><img src="https://img.shields.io/badge/Hub-jordanendres.com-7472fe?style=flat-square" alt="Systems Hub"></a>
@@ -80,8 +80,8 @@ sha256sum -c SHA256SUMS.txt
   month     = dec,
   version   = {1.2.0},
   publisher = {Zenodo},
-  doi       = {10.5281/zenodo.25168014},
-  url       = {https://doi.org/10.5281/zenodo.25168014}
+  doi       = {10.5281/zenodo.25502075},
+  url       = {https://doi.org/10.5281/zenodo.25502075}
 }
 ```
 
