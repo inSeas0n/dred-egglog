@@ -37,7 +37,8 @@
     "lean/DecrementalEgglog.lean": "70dff2af042f99d72b1f67385d567186960994ebbe70c6bfcf77b894a3b204f5",
     "lean/OptimisticRollback.lean": "fbcbc39ea5931c9dc0405a5c86a8f6555511c90ace43d8962ec9721c371d17bd",
     "lean/NonVacuity.lean": "90c216735d1e754a80da760d404478fd8c3ab13ee3d85312766691d373b81a2d",
-    "lean/VerifyAxioms.lean": "5d2f0fc658d9a42dd526f978072b81c722fde7040b87e5041459d0fd1d2aa84a",
+    "lean/VerifyAxioms.lean": "2fcab5f8c5e337f32faf4c4bad2e9a4243e25cd29478c6e4e1e16d0443e2f259",
+    "lean/VerifyAxioms/GoldenVectors.lean": "bb4a0e9f3555f564a172716fb059f5451fea37f568d7e7cb864c4e1241990407",
     "lean/lean-toolchain": "32041a819f6cae66777e74d0192fe085aca70cf6933c88130ce8a5a15166341e",
     "lean/lakefile.toml": "e832a09ee74002b62acdd4ab317d729b5c22e1713e3ce47d688cf8c2a0b1476d",
     "lean/lake-manifest.json": "612408f2dd73873b66ef68937e769637c7c84a63355a0ade801258ac7d110fbb"
@@ -56,7 +57,7 @@
       "lean4lean:incompatible_olean_header_v4.37.1"
     ],
     "paranoid_theorems_checked": 22,
-    "note": "100% literally zero-axiom Pure-Init Lean 4.37.0 (permitted_axioms = []: 0 propext, 0 Classical.choice, 0 Quot.sound, 0 sorryAx, 0 native_decide, 0 Mathlib) across all 22 flagship theorems (T1, T2a-e, T3a-b, T4a-c, T6a-d, T7a-d, and OptimisticRollback v1.3.0 rollback exactness, commit monotonicity, and ESC-05 non-vacuity) and 37 audited public theorems in VerifyAxioms.lean; full NDJSON export replays cleanly across lean-kernel-challenge, leanchecker-paranoid, nanoda_bin, con-leche, and con-ron.",
+    "note": "100% literally zero-axiom Pure-Init Lean 4.37.0 (permitted_axioms = []: 0 propext, 0 Classical.choice, 0 Quot.sound, 0 sorryAx, 0 native_decide, 0 Mathlib) across all 22 flagship theorems (T1, T2a-e, T3a-b, T4a-c, T6a-d, T7a-d, and OptimisticRollback v1.3.0 rollback exactness, commit monotonicity, and ESC-05 non-vacuity) and all 86 audited public declarations in VerifyAxioms.lean (100% of DecrementalEgglog, OptimisticRollback, NonVacuity, and pure executable VerifyAxioms.GoldenVectors); full NDJSON export replays cleanly across lean-kernel-challenge, leanchecker-paranoid, nanoda_bin, con-leche, and con-ron.",
     "verify_command": "agy-verify publish-audit --repo dred-egglog --site-root \"\" --check-staging-meta --check-git-hygiene --check-tracked-completeness --check-ux --paranoid --palomar-ready --pretty"
   }
 }

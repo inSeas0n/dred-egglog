@@ -1,25 +1,53 @@
 /-
-  DecrementalEgglog — Exhaustive `#print axioms` Audit Gate (100% of Flagship + Helper Theorems).
-  Verifies all 19 flagship theorems (T1, T2a–e, T3a–b, T4a–c, T6a–d, T7a–d) and auxiliary
-  lemmas depend on LITERALLY ZERO AXIOMS (`permitted_axioms = []`: zero `propext`,
-  zero `Classical.choice`, zero `Quot.sound`, zero `sorryAx`, zero `native_decide`,
-  zero `Lean.ofReduceBool`, zero Mathlib).
+  DecrementalEgglog — Exhaustive `#print axioms` Audit Gate (100% of Flagship, Helper,
+  NonVacuity, OptimisticRollback, and Pure Executable Golden-Vector Declarations).
+  Verifies all 22 flagship theorems (T1, T2a–e, T3a–b, T4a–c, T6a–d, T7a–d, plus
+  OptimisticRollback v1.3.0), all public helper theorems/defs across `DecrementalEgglog`
+  and `OptimisticRollback` (including `sameUndirEdge_symm_right`, `WalkAbove.vertices`,
+  `WalkAbove.edges`, `ProofStep.AllActive`, `ProofStep.Valid`), `NonVacuity` inhabitants,
+  and the entire pure executable `VerifyAxioms.GoldenVectors` oracle depend on
+  LITERALLY ZERO AXIOMS (`permitted_axioms = []`: zero `propext`, zero `Classical.choice`,
+  zero `Quot.sound`, zero `sorryAx`, zero `native_decide`, zero `Lean.ofReduceBool`,
+  zero Mathlib).
 -/
 import DecrementalEgglog
 import OptimisticRollback
 import NonVacuity
+import VerifyAxioms.GoldenVectors
 
 -- Section 1: Theorem T1 (Well-Founded Rank Acyclicity)
 #print axioms DecrementalEgglog.well_founded_no_ghosts
 
--- Section 2: Theorem T2 (Rank-MSF Bottleneck Optimality & Cut Re-Linking)
+-- Section 2: Theorem T2 (Rank-MSF Bottleneck Optimality, Cut Re-Linking & Helper Lemmas)
+#print axioms DecrementalEgglog.sameUndirEdge_symm_left
+#print axioms DecrementalEgglog.sameUndirEdge_symm_right
+#print axioms DecrementalEgglog.sameUndirEdge_trans_eq
+#print axioms DecrementalEgglog.Path.trans
+#print axioms DecrementalEgglog.Path.symm
+#print axioms DecrementalEgglog.Path.mono
+#print axioms DecrementalEgglog.PathGe.trans
+#print axioms DecrementalEgglog.PathGe.symm
+#print axioms DecrementalEgglog.PathGe.weaken
+#print axioms DecrementalEgglog.PathGe.mono
+#print axioms DecrementalEgglog.PathGe.toPath
+#print axioms DecrementalEgglog.PathLe.trans
+#print axioms DecrementalEgglog.PathLe.symm
+#print axioms DecrementalEgglog.PathLe.weaken
+#print axioms DecrementalEgglog.PathLe.mono
+#print axioms DecrementalEgglog.PathLe.toPath
+#print axioms DecrementalEgglog.PathLt.trans
+#print axioms DecrementalEgglog.PathLt.mono
+#print axioms DecrementalEgglog.PathLe.toPathLt
 #print axioms DecrementalEgglog.msf_bottleneck_ge_iff
 #print axioms DecrementalEgglog.msf_survival_bottleneck_iff
 #print axioms DecrementalEgglog.msf_bottleneck_le_iff
 #print axioms DecrementalEgglog.msf_rank_bottleneck_iff
+#print axioms DecrementalEgglog.path_addEdge_split
 #print axioms DecrementalEgglog.removeEdge_preserves_acyclic
 #print axioms DecrementalEgglog.relink_preserves_acyclic
+#print axioms DecrementalEgglog.pathGe_split_removeEdge
 #print axioms DecrementalEgglog.msf_relink_preserves_max_msf
+#print axioms DecrementalEgglog.pathLe_split_removeEdge
 #print axioms DecrementalEgglog.msf_relink_preserves_min_msf
 
 -- Section 3: Theorem T3 (Knaster-Tarski Sandwich & Pointwise Exactness)
@@ -28,8 +56,16 @@ import NonVacuity
 #print axioms DecrementalEgglog.derivable_le_any_closed
 #print axioms DecrementalEgglog.decremental_exactness_pointwise
 
--- Section 4: Theorem T4 (Proof-Path Uniqueness & Equality Interpreter Soundness)
+-- Section 4: Theorem T4 (Proof-Path Uniqueness, Walk/ProofStep Defs & Equality Interpreter Soundness)
+#print axioms DecrementalEgglog.WalkAbove.vertices
+#print axioms DecrementalEgglog.WalkAbove.start_mem_vertices
+#print axioms DecrementalEgglog.WalkAbove.end_mem_vertices
+#print axioms DecrementalEgglog.WalkAbove.edges
+#print axioms DecrementalEgglog.WalkAbove.all_edges_active
+#print axioms DecrementalEgglog.WalkAbove.toPath_avoiding
 #print axioms DecrementalEgglog.forest_simple_walk_unique
+#print axioms DecrementalEgglog.ProofStep.AllActive
+#print axioms DecrementalEgglog.ProofStep.Valid
 #print axioms DecrementalEgglog.proofStep_eval_sound
 #print axioms DecrementalEgglog.walkToProof_allActive
 #print axioms DecrementalEgglog.walkToProof_valid
@@ -57,7 +93,28 @@ import NonVacuity
 #print axioms NonVacuity.nonvac_t6_t7_extract_and_tms_inhabitant
 
 -- Section 8: OptimisticRollback (v1.3.0 Optimistic Equality Saturation + DRed Rollback)
+#print axioms OptimisticRollback.specEquiv_mono
+#print axioms OptimisticRollback.specEquiv_iff_derivable
 #print axioms OptimisticRollback.optimistic_rollback_restores_base_equiv
 #print axioms OptimisticRollback.optimistic_rollback_all_speculative_restores_base_equiv
 #print axioms OptimisticRollback.optimistic_commit_monotone
+#print axioms OptimisticRollback.witnessBaseGraph_preserves_color
+#print axioms OptimisticRollback.witnessBaseGraph_not_equiv_a_c
+#print axioms OptimisticRollback.witnessBaseGraph_only_zero
+#print axioms OptimisticRollback.witnessSpecGraph_extends_base
+#print axioms OptimisticRollback.witnessRollback_rankSupported
+#print axioms OptimisticRollback.witnessRollback_closed
+#print axioms OptimisticRollback.witnessRollback_minimal_above
 #print axioms OptimisticRollback.optimistic_non_vacuity_witness
+
+-- Section 9: VerifyAxioms.GoldenVectors (Zero-Axiom Executable Golden Vector Oracle)
+#print axioms VerifyAxioms.GoldenVectors.closeEquiv
+#print axioms VerifyAxioms.GoldenVectors.bfsShortestBaseHops
+#print axioms VerifyAxioms.GoldenVectors.countCongrBaseHops
+#print axioms VerifyAxioms.GoldenVectors.jsonDredCCCase
+#print axioms VerifyAxioms.GoldenVectors.solveOptimalCost
+#print axioms VerifyAxioms.GoldenVectors.jsonExtractCase
+#print axioms VerifyAxioms.GoldenVectors.jsonProofCLICase
+#print axioms VerifyAxioms.GoldenVectors.evalTmsModel
+#print axioms VerifyAxioms.GoldenVectors.jsonTmsCase
+#print axioms VerifyAxioms.GoldenVectors.buildPayload
