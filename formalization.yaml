@@ -182,3 +182,18 @@ status:
       sorry_count: 0
       axioms: []
       comparator_config: "comparator.json"
+    - declaration: "OptimisticRollback.optimistic_rollback_restores_base_equiv"
+      file: "lean/OptimisticRollback.lean"
+      sorry_count: 0
+      axioms: []
+      comparator_config: "comparator.json"
+    - declaration: "OptimisticRollback.optimistic_commit_monotone"
+      file: "lean/OptimisticRollback.lean"
+      sorry_count: 0
+      axioms: []
+      comparator_config: "comparator.json"
+    - declaration: "OptimisticRollback.optimistic_non_vacuity_witness"
+      file: "lean/OptimisticRollback.lean"
+      sorry_count: 0
+      axioms: []
+      comparator_config: "comparator.json"

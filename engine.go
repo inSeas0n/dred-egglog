@@ -141,6 +141,7 @@ type opClassBucket struct {
 type derivRec struct {
 	dedupHash uint64
 	headBits  uint64
+	specEpoch uint64
 
 	rank        uint32
 	dedupKeyOff uint32
@@ -424,6 +425,13 @@ type Engine struct {
 
 	// Attached incremental cost extractors (zero overhead when empty).
 	extractors []*Extractor
+
+	// Optimistic equality saturation (speculative epochs backed by DRed decremental deletion).
+	nextSpecEpoch    uint64
+	nextSpecFileID   FileID
+	currentSpecEpoch uint64
+	activeSpecEpochs map[uint64]*SpeculativeEpoch
+	specStats        SpeculativeStats
 }
 
 const maxSmallMapPool = 4096
@@ -1002,6 +1010,7 @@ func (e *Engine) EdgeProvenance(eid EdgeID) (EdgeProvenance, bool) {
 		Kind:               kindStr,
 		RuleName:           ruleName,
 		Epoch:              er.epoch,
+		SpeculativeEpoch:   e.effectiveSpecEpoch(er.specEpoch),
 		Rank:               er.rank,
 		AxiomID:            axID,
 		EndpointA:          er.u,
@@ -1829,6 +1838,7 @@ func (e *Engine) RebuildFromBase() {
 
 	e.runPhase2B(addedTerms, addedUnions, addedFacts, addedLats, addedAttrs)
 	e.saturatePhase3()
+	e.retagActiveSpeculativeEdges()
 }
 
 func (e *Engine) decBaseLatContrib(lc LatticeContrib) {
@@ -5485,6 +5495,7 @@ func (e *Engine) allocDerivWithWitness(
 	latGuards []latGuardWitness,
 ) DerivID {
 	e.storeDerivWitness(&d, terms, facts, eqPairs, attrs, latGuards)
+	d.specEpoch = e.currentSpecEpoch
 	did := DerivID(len(e.derivs))
 	e.derivs = append(e.derivs, d)
 	e.insertDerivDedup(did, dedupHash, dedupKey)

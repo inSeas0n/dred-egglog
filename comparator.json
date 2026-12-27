@@ -21,22 +21,26 @@
     "DecrementalEgglog.tms_stratified_eval_unique",
     "DecrementalEgglog.tms_retract_defeater_restores",
     "DecrementalEgglog.tms_retract_support_evicts",
-    "DecrementalEgglog.tms_incremental_rebuild_exact"
+    "DecrementalEgglog.tms_incremental_rebuild_exact",
+    "OptimisticRollback.optimistic_rollback_restores_base_equiv",
+    "OptimisticRollback.optimistic_commit_monotone",
+    "OptimisticRollback.optimistic_non_vacuity_witness"
   ],
   "permitted_axioms": [],
   "enable_nanoda": true,
   "lake_dir": "lean",
   "lean_toolchain": "leanprover/lean4:v4.37.0",
   "challenge_file": "lean/Challenge.lean",
-  "comparator_hash": "328bc2204d52c45f7b1ae0c0434194a81f4639bfb2ec2ff565c4f1931b44f4b9",
+  "comparator_hash": "a68975599137add60be8fd5940b81adc8074cca55567b401cc08916c0be0c994",
   "file_sha256": {
-    "lean/Challenge.lean": "01c0e9a2cda1451f346411589c519cba6e2654d132bd18c0a2b6f91ad51eae44",
+    "lean/Challenge.lean": "8836902d78e124a4d99e76537975d86f6085f69b6902cb0c0b3eb44320fcc485",
     "lean/DecrementalEgglog.lean": "70dff2af042f99d72b1f67385d567186960994ebbe70c6bfcf77b894a3b204f5",
-    "lean/VerifyAxioms.lean": "466b41a0eeb84a33d342f7f49c441e571ad64451733072ed50582179588a27d3",
+    "lean/OptimisticRollback.lean": "fbcbc39ea5931c9dc0405a5c86a8f6555511c90ace43d8962ec9721c371d17bd",
+    "lean/NonVacuity.lean": "90c216735d1e754a80da760d404478fd8c3ab13ee3d85312766691d373b81a2d",
+    "lean/VerifyAxioms.lean": "5d2f0fc658d9a42dd526f978072b81c722fde7040b87e5041459d0fd1d2aa84a",
     "lean/lean-toolchain": "32041a819f6cae66777e74d0192fe085aca70cf6933c88130ce8a5a15166341e",
-    "lean/lakefile.toml": "ae333b95e3cadf9a62d6cd5cb740cf0761104928db60a42d6d4cb3a07c5b6ffd",
-    "lean/lake-manifest.json": "612408f2dd73873b66ef68937e769637c7c84a63355a0ade801258ac7d110fbb",
-    "lean/NonVacuity.lean": "90c216735d1e754a80da760d404478fd8c3ab13ee3d85312766691d373b81a2d"
+    "lean/lakefile.toml": "e832a09ee74002b62acdd4ab317d729b5c22e1713e3ce47d688cf8c2a0b1476d",
+    "lean/lake-manifest.json": "612408f2dd73873b66ef68937e769637c7c84a63355a0ade801258ac7d110fbb"
   },
   "paranoid_kernel_receipt": {
     "lean_check_level": "KERNEL_PARANOID",
@@ -51,8 +55,8 @@
       "lean4lean:incompatible_olean_header_v4.37.0",
       "lean4lean:incompatible_olean_header_v4.37.1"
     ],
-    "paranoid_theorems_checked": 19,
-    "note": "100% literally zero-axiom Pure-Init Lean 4.37.0 (permitted_axioms = []: 0 propext, 0 Classical.choice, 0 Quot.sound, 0 sorryAx, 0 native_decide, 0 Mathlib) across all 19 flagship theorems (T1, T2a-e, T3a-b, T4a-c, T6a-d, T7a-d) and 29 audited public theorems in VerifyAxioms.lean; full NDJSON export replays cleanly across lean-kernel-challenge, leanchecker-paranoid, nanoda_bin, con-leche, and con-ron.",
+    "paranoid_theorems_checked": 22,
+    "note": "100% literally zero-axiom Pure-Init Lean 4.37.0 (permitted_axioms = []: 0 propext, 0 Classical.choice, 0 Quot.sound, 0 sorryAx, 0 native_decide, 0 Mathlib) across all 22 flagship theorems (T1, T2a-e, T3a-b, T4a-c, T6a-d, T7a-d, and OptimisticRollback v1.3.0 rollback exactness, commit monotonicity, and ESC-05 non-vacuity) and 37 audited public theorems in VerifyAxioms.lean; full NDJSON export replays cleanly across lean-kernel-challenge, leanchecker-paranoid, nanoda_bin, con-leche, and con-ron.",
     "verify_command": "agy-verify publish-audit --repo dred-egglog --site-root \"\" --check-staging-meta --check-git-hygiene --check-tracked-completeness --check-ux --paranoid --palomar-ready --pretty"
   }
 }

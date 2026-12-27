@@ -11,6 +11,7 @@ type adjEntry struct {
 
 type edgeRec struct {
 	epoch     uint64
+	specEpoch uint64
 	u, v      RawID
 	rank      uint32
 	derivID   DerivID

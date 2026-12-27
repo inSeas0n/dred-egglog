@@ -1,20 +1,22 @@
-import DecrementalEgglog
+import OptimisticRollback
 
 /-!
-# The Theorems of `dred-egglog` (`DRed-CC`, `DRed-Extract`, `DRed-TMS`), Restated, and Their Axioms (`Challenge.lean`)
+# The Theorems of `dred-egglog` (`DRed-CC`, `DRed-Extract`, `DRed-TMS`, `OptimisticRollback`), Restated, and Their Axioms (`Challenge.lean`)
 
 `lake build` builds this file. Structured after the Palomar minimal-import `Challenge.lean`
 convention (Pure `Init`-only Lean 4.37.0, `0` Mathlib, `0` external libraries):
 - Definitional `example`s verify by `rfl` how core predicates and evaluators unfold into
   primitive Lean `Init` types (`Nat`, `Bool`, `List`, `Option`, `Prop`).
-- All 19 flagship theorems (`T1`, `T2a–e`, `T3a–b`, `T4a–c`, `T6a–d`, `T7a–d`) are restated
-  as anonymous `example`s with full un-abbreviated types.
+- All 22 flagship theorems (`T1`, `T2a–e`, `T3a–b`, `T4a–c`, `T6a–d`, `T7a–d`, plus
+  `OptimisticRollback` v1.3.0 rollback exactness, commit monotonicity, and non-vacuity)
+  are restated as anonymous `example`s with full un-abbreviated types.
 - Every `#guard_msgs` block pins the live axiom footprint to literally ZERO axioms
   (`does not depend on any axioms` — zero `propext`, zero `Classical.choice`,
   zero `Quot.sound`, zero `sorryAx`, zero `Lean.ofReduceBool`, zero custom axioms).
 -/
 
 open DecrementalEgglog
+open OptimisticRollback
 
 namespace DecrementalEgglog.Challenge
 
@@ -45,6 +47,13 @@ example {α : Type u} (S0 : Stratum0State α) (x : α) :
 
 example {α : Type u} (S0 : Stratum0State α) (m : α → Bool) :
     SatisfiesTms S0 m = (∀ x, m x = true ↔ S0.supported x = true ∧ S0.defeated x = false) := rfl
+
+example {V : Type u} (G : TaggedGraph V) (ep : Nat) (u v : V) (t : Nat) :
+    (retractEpoch G ep).edge u v t = (G.edge u v t ∧ t ≠ ep) := rfl
+
+example {V : Type u} (G : TaggedGraph V) (ep : Nat) (u v : V) (t : Nat) :
+    (commitEpoch G ep).edge u v t =
+      ((t = 0 ∧ (G.edge u v 0 ∨ G.edge u v ep)) ∨ (t ≠ 0 ∧ t ≠ ep ∧ G.edge u v t)) := rfl
 
 /-! ## Theorem T1: Well-Founded Rank Acyclicity (1 Flagship Theorem) -/
 
@@ -259,7 +268,45 @@ example {α : Type u}
     hSupP1 hSupClosed hSupMin hDefP1 hDefClosed hDefMin
     S0_inc S0_reb hIncSup hIncDef hRebSup hRebDef
 
-/-! ## Strict Literally Zero-Axiom Pinning (`permitted_axioms = []`, 19/19 Flagship Theorems) -/
+/-! ## Theorem T8: Optimistic Equality Saturation + DRed Rollback Proofs (3 Flagship Theorems) -/
+
+example {V : Type u}
+    (G_base G_spec : TaggedGraph V) (Rule : List (V × V) → (V × V) → Prop)
+    (ep : Nat) (hEpPos : ep ≠ 0)
+    (hBaseTag : ∀ u v t, G_base.edge u v t → t = 0)
+    (hExt : ∀ u v t, t ≠ ep → (G_spec.edge u v t ↔ G_base.edge u v t))
+    (S1 S2 : (V × V) → Prop) (rank : (V × V) → Nat)
+    (hPhase1 : RankSupported (EqBase (retractEpoch G_spec ep)) (EqRule Rule) S1 rank)
+    (hS2_closed : ∀ p, ImmediateConsequence (EqBase (retractEpoch G_spec ep)) (EqRule Rule) S2 p → S2 p)
+    (hS2_min : ∀ Y : (V × V) → Prop,
+        (∀ p, ImmediateConsequence (EqBase (retractEpoch G_spec ep)) (EqRule Rule) Y p → Y p) →
+        (∀ p, S1 p → Y p) →
+        (∀ p, S2 p → Y p)) :
+    ∀ u v : V, S2 (u, v) ↔ SpecEquiv G_base Rule u v :=
+  OptimisticRollback.optimistic_rollback_restores_base_equiv
+    G_base G_spec Rule ep hEpPos hBaseTag hExt S1 S2 rank hPhase1 hS2_closed hS2_min
+
+example {V : Type u}
+    (G_base G_spec : TaggedGraph V) (Rule : List (V × V) → (V × V) → Prop)
+    (ep : Nat)
+    (hBaseSub : ∀ u v, G_base.edge u v 0 → G_spec.edge u v 0)
+    (hBaseTag : ∀ u v t, G_base.edge u v t → t = 0) :
+    (∀ u v : V, SpecEquiv G_base Rule u v → SpecEquiv (commitEpoch G_spec ep) Rule u v) ∧
+    (∀ u v : V, SpecEquiv G_spec Rule u v ↔ SpecEquiv (commitEpoch G_spec ep) Rule u v) :=
+  OptimisticRollback.optimistic_commit_monotone G_base G_spec Rule ep hBaseSub hBaseTag
+
+example :
+    RankSupported (EqBase (retractEpoch witnessSpecGraph 1)) (EqRule witnessRule)
+      witnessRollbackSet witnessRollbackRank ∧
+    SpecEquiv witnessSpecGraph witnessRule .a .c ∧
+    SpecEquiv (commitEpoch witnessSpecGraph 1) witnessRule .a .b ∧
+    SpecEquiv (commitEpoch witnessSpecGraph 1) witnessRule .a .c ∧
+    witnessRollbackSet (.a, .b) ∧
+    ¬ witnessRollbackSet (.a, .c) ∧
+    ¬ SpecEquiv witnessBaseGraph witnessRule .a .c :=
+  OptimisticRollback.optimistic_non_vacuity_witness
+
+/-! ## Strict Literally Zero-Axiom Pinning (`permitted_axioms = []`, 22/22 Flagship Theorems) -/
 
 /-- info: 'DecrementalEgglog.well_founded_no_ghosts' does not depend on any axioms -/
 #guard_msgs (whitespace := lax) in
@@ -336,5 +383,17 @@ example {α : Type u}
 /-- info: 'DecrementalEgglog.tms_incremental_rebuild_exact' does not depend on any axioms -/
 #guard_msgs (whitespace := lax) in
 #print axioms DecrementalEgglog.tms_incremental_rebuild_exact
+
+/-- info: 'OptimisticRollback.optimistic_rollback_restores_base_equiv' does not depend on any axioms -/
+#guard_msgs (whitespace := lax) in
+#print axioms OptimisticRollback.optimistic_rollback_restores_base_equiv
+
+/-- info: 'OptimisticRollback.optimistic_commit_monotone' does not depend on any axioms -/
+#guard_msgs (whitespace := lax) in
+#print axioms OptimisticRollback.optimistic_commit_monotone
+
+/-- info: 'OptimisticRollback.optimistic_non_vacuity_witness' does not depend on any axioms -/
+#guard_msgs (whitespace := lax) in
+#print axioms OptimisticRollback.optimistic_non_vacuity_witness
 
 end DecrementalEgglog.Challenge

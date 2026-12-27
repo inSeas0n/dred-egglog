@@ -61,16 +61,22 @@ func (e *Engine) allocBaseEdge(a, b RawID) EdgeID {
 	if ep == 0 {
 		ep = e.epoch
 	}
-	return e.forest.allocEdge(p.A, p.B, 0, edgeBase, InvalidDeriv, ep)
+	eid := e.forest.allocEdge(p.A, p.B, 0, edgeBase, InvalidDeriv, ep)
+	e.forest.edges[eid].specEpoch = e.currentSpecEpoch
+	return eid
 }
 
 func (e *Engine) allocCongEdge(u, v RawID, rank uint32) EdgeID {
-	return e.forest.allocEdge(u, v, rank, edgeCong, InvalidDeriv, e.epoch)
+	eid := e.forest.allocEdge(u, v, rank, edgeCong, InvalidDeriv, e.epoch)
+	e.forest.edges[eid].specEpoch = e.currentSpecEpoch
+	return eid
 }
 
 func (e *Engine) allocRuleEdge(u, v RawID, rank uint32, did DerivID, _ string) EdgeID {
 	p := canonicalUnionPair(u, v)
-	return e.forest.allocEdge(p.A, p.B, rank, edgeRule, did, e.epoch)
+	eid := e.forest.allocEdge(p.A, p.B, rank, edgeRule, did, e.epoch)
+	e.forest.edges[eid].specEpoch = e.currentSpecEpoch
+	return eid
 }
 
 // ExplainDAG extracts a minimal, deduplicated, topologically ordered, cycle-free ProofDAG

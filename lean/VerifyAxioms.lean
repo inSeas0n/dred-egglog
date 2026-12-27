@@ -6,6 +6,7 @@
   zero `Lean.ofReduceBool`, zero Mathlib).
 -/
 import DecrementalEgglog
+import OptimisticRollback
 import NonVacuity
 
 -- Section 1: Theorem T1 (Well-Founded Rank Acyclicity)
@@ -54,3 +55,9 @@ import NonVacuity
 #print axioms NonVacuity.nonvac_t2_msf_and_acyclic_inhabitant
 #print axioms NonVacuity.nonvac_t4_active_proof_step_inhabitant
 #print axioms NonVacuity.nonvac_t6_t7_extract_and_tms_inhabitant
+
+-- Section 8: OptimisticRollback (v1.3.0 Optimistic Equality Saturation + DRed Rollback)
+#print axioms OptimisticRollback.optimistic_rollback_restores_base_equiv
+#print axioms OptimisticRollback.optimistic_rollback_all_speculative_restores_base_equiv
+#print axioms OptimisticRollback.optimistic_commit_monotone
+#print axioms OptimisticRollback.optimistic_non_vacuity_witness

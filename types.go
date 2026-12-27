@@ -75,6 +75,7 @@ type EdgeProvenance struct {
 	Kind               string // "base" | "congruence" | "rule"
 	RuleName           string // "base" | "congruence" | <Rule.Name>
 	Epoch              uint64 // monotonic engine edit epoch when this edge became active
+	SpeculativeEpoch   uint64 // non-zero active SpeculativeEpoch ID if currently speculative (0 if base/committed)
 	Rank               uint32
 	AxiomID            string      // deterministic surviving axiom identifier
 	EndpointA          RawID       // canonical endpoint A of the stored edge

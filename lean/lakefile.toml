@@ -3,6 +3,7 @@ version = "1.2.0"
 moreLeanArgs = ["-DwarningAsError=true", "-Dwarn.sorry=true"]
 defaultTargets = [
   "DecrementalEgglog",
+  "OptimisticRollback",
   "NonVacuity",
   "Challenge",
   "VerifyAxioms"
@@ -10,6 +11,9 @@ defaultTargets = [
 
 [[lean_lib]]
 name = "DecrementalEgglog"
+
+[[lean_lib]]
+name = "OptimisticRollback"
 
 [[lean_lib]]
 name = "NonVacuity"
