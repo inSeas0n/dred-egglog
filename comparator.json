@@ -1,7 +1,7 @@
 {
   "schema_version": "palomar-comparator-v1",
   "challenge_module": "Challenge",
-  "solution_module": "DecrementalEgglog",
+  "solution_module": "DredEgglogAll",
   "theorem_names": [
     "DecrementalEgglog.well_founded_no_ghosts",
     "DecrementalEgglog.msf_survival_bottleneck_iff",
@@ -24,23 +24,46 @@
     "DecrementalEgglog.tms_incremental_rebuild_exact",
     "OptimisticRollback.optimistic_rollback_restores_base_equiv",
     "OptimisticRollback.optimistic_commit_monotone",
-    "OptimisticRollback.optimistic_non_vacuity_witness"
+    "OptimisticRollback.optimistic_non_vacuity_witness",
+    "EclearProofs.productiveFixedPoint_iff_productiveClass",
+    "EclearProofs.isReachable_iff_reachableIn",
+    "EclearProofs.eclearStep_subset",
+    "EclearProofs.eclear_subset",
+    "EclearProofs.eclear_card_le",
+    "EclearProofs.eclearStep_monotone",
+    "EclearProofs.eclear_is_fixpoint",
+    "EclearProofs.eclear_idempotent",
+    "EclearProofs.eclear_preserves_legal_acyclic_extractions",
+    "EclearProofs.eclear_zero_optimal_dag_cost_loss",
+    "EclearProofs.eclear_zero_weighted_dag_cost_loss",
+    "EclearProofs.eclear_eliminates_self_loops",
+    "EclearProofs.eclear_eliminates_nonproductive_cycles",
+    "EclearProofs.eclear_eliminates_root_context_dead",
+    "EclearProofs.eclear_eliminates_root_back_edges",
+    "EclearProofs.eclear_non_vacuity_witness",
+    "EclearProofs.eclear_disproof_mutant_m1_keep_self_loop",
+    "EclearProofs.eclear_disproof_mutant_m2_drop_productive_guard",
+    "EclearProofs.eclear_disproof_mutant_m3_skip_root_context"
   ],
   "permitted_axioms": [],
   "enable_nanoda": true,
   "lake_dir": "lean",
   "lean_toolchain": "leanprover/lean4:v4.37.0",
   "challenge_file": "lean/Challenge.lean",
-  "comparator_hash": "a68975599137add60be8fd5940b81adc8074cca55567b401cc08916c0be0c994",
+  "comparator_hash": "6f055487ad6681d9a49b0fbdc81836d629e378adb7232e8c659555c211aff2cc",
   "file_sha256": {
-    "lean/Challenge.lean": "8836902d78e124a4d99e76537975d86f6085f69b6902cb0c0b3eb44320fcc485",
+    "lean/Challenge.lean": "1f56ba6296e0bb4560af25dbbeac8ead8eaec8ec3933d6837c2b1f000d489fa6",
     "lean/DecrementalEgglog.lean": "70dff2af042f99d72b1f67385d567186960994ebbe70c6bfcf77b894a3b204f5",
     "lean/OptimisticRollback.lean": "fbcbc39ea5931c9dc0405a5c86a8f6555511c90ace43d8962ec9721c371d17bd",
     "lean/NonVacuity.lean": "90c216735d1e754a80da760d404478fd8c3ab13ee3d85312766691d373b81a2d",
-    "lean/VerifyAxioms.lean": "2fcab5f8c5e337f32faf4c4bad2e9a4243e25cd29478c6e4e1e16d0443e2f259",
+    "lean/Spec/EclearSpec.lean": "7110870bce62b6bb66c16febb55a2d93aa18af4cba4e38e2a293b968fdef800f",
+    "lean/EclearProofs.lean": "c9ae2b6b77addfb78527c89f3707ab679ca185e9dedc7520230824c305609109",
+    "lean/DredEgglogAll.lean": "72f6c71d04848eb674b01cc3a8ab097a9c165b8981f43b9633a80aaf95d6c203",
+    "lean/VerifyAxioms.lean": "b73893781f93922fb2d7f945a197cc6a9b16b0d7511d04f4860d6c96a38add52",
     "lean/VerifyAxioms/GoldenVectors.lean": "bb4a0e9f3555f564a172716fb059f5451fea37f568d7e7cb864c4e1241990407",
+    "lean/VerifyAxioms/EclearGoldenVectors.lean": "911672ac2324c49b5264aa4483ec2d054ac3c9eeefbc59cdf8e15143513fffaf",
     "lean/lean-toolchain": "32041a819f6cae66777e74d0192fe085aca70cf6933c88130ce8a5a15166341e",
-    "lean/lakefile.toml": "e832a09ee74002b62acdd4ab317d729b5c22e1713e3ce47d688cf8c2a0b1476d",
+    "lean/lakefile.toml": "3460fc35562aa2888f69b35558c347a60682d7f6af3fb0a694bbdd743c9e9fef",
     "lean/lake-manifest.json": "612408f2dd73873b66ef68937e769637c7c84a63355a0ade801258ac7d110fbb"
   },
   "paranoid_kernel_receipt": {
@@ -56,8 +79,8 @@
       "lean4lean:incompatible_olean_header_v4.37.0",
       "lean4lean:incompatible_olean_header_v4.37.1"
     ],
-    "paranoid_theorems_checked": 22,
-    "note": "100% literally zero-axiom Pure-Init Lean 4.37.0 (permitted_axioms = []: 0 propext, 0 Classical.choice, 0 Quot.sound, 0 sorryAx, 0 native_decide, 0 Mathlib) across all 22 flagship theorems (T1, T2a-e, T3a-b, T4a-c, T6a-d, T7a-d, and OptimisticRollback v1.3.0 rollback exactness, commit monotonicity, and ESC-05 non-vacuity) and all 86 audited public declarations in VerifyAxioms.lean (100% of DecrementalEgglog, OptimisticRollback, NonVacuity, and pure executable VerifyAxioms.GoldenVectors); full NDJSON export replays cleanly across lean-kernel-challenge, leanchecker-paranoid, nanoda_bin, con-leche, and con-ron.",
+    "paranoid_theorems_checked": 41,
+    "note": "100% literally zero-axiom Pure-Init Lean 4.37.0 (permitted_axioms = []: 0 propext, 0 Classical.choice, 0 Quot.sound, 0 sorryAx, 0 native_decide, 0 Mathlib) across all 41 flagship theorems (22 DRed-CC/Extract/TMS/OptimisticRollback + 19 Tier-1 Spec/ Eclear B-hypergraph removable-cycle theorems from arXiv:2612.04180) and all 117 audited public declarations in VerifyAxioms.lean; full NDJSON export replays cleanly across lean-kernel-challenge, leanchecker-paranoid, nanoda_bin, con-leche, con-ron, and Palomar Kernel #6 (#trusted_closure).",
     "verify_command": "agy-verify publish-audit --repo dred-egglog --site-root \"\" --check-staging-meta --check-git-hygiene --check-tracked-completeness --check-ux --paranoid --palomar-ready --pretty"
   }
 }

@@ -13,7 +13,10 @@
 import DecrementalEgglog
 import OptimisticRollback
 import NonVacuity
+import Spec.EclearSpec
+import EclearProofs
 import VerifyAxioms.GoldenVectors
+import VerifyAxioms.EclearGoldenVectors
 
 -- Section 1: Theorem T1 (Well-Founded Rank Acyclicity)
 #print axioms DecrementalEgglog.well_founded_no_ghosts
@@ -118,3 +121,38 @@ import VerifyAxioms.GoldenVectors
 #print axioms VerifyAxioms.GoldenVectors.evalTmsModel
 #print axioms VerifyAxioms.GoldenVectors.jsonTmsCase
 #print axioms VerifyAxioms.GoldenVectors.buildPayload
+
+-- Section 10: Tier-1 Spec.EclearSpec & EclearProofs (arXiv:2612.04180, 19 Flagship Zero-Axiom Theorems)
+#print axioms Spec.EclearSpec.removeHead
+#print axioms Spec.EclearSpec.removeHeads
+#print axioms Spec.EclearSpec.productiveFixedPoint
+#print axioms Spec.EclearSpec.reachableFixedPoint
+#print axioms Spec.EclearSpec.isReachable
+#print axioms Spec.EclearSpec.eclearKeepEdge
+#print axioms Spec.EclearSpec.eclearStep
+#print axioms Spec.EclearSpec.eclearPrune
+#print axioms Spec.EclearSpec.eclearPruneWithStats
+#print axioms EclearProofs.productiveFixedPoint_iff_productiveClass
+#print axioms EclearProofs.isReachable_iff_reachableIn
+#print axioms EclearProofs.eclearStep_subset
+#print axioms EclearProofs.eclear_subset
+#print axioms EclearProofs.eclear_card_le
+#print axioms EclearProofs.eclearStep_monotone
+#print axioms EclearProofs.eclear_is_fixpoint
+#print axioms EclearProofs.eclear_idempotent
+#print axioms EclearProofs.eclear_preserves_legal_acyclic_extractions
+#print axioms EclearProofs.eclear_zero_optimal_dag_cost_loss
+#print axioms EclearProofs.eclear_zero_weighted_dag_cost_loss
+#print axioms EclearProofs.eclear_eliminates_self_loops
+#print axioms EclearProofs.eclear_eliminates_nonproductive_cycles
+#print axioms EclearProofs.eclear_eliminates_root_context_dead
+#print axioms EclearProofs.eclear_eliminates_root_back_edges
+#print axioms EclearProofs.eclear_non_vacuity_witness
+#print axioms EclearProofs.eclear_disproof_mutant_m1_keep_self_loop
+#print axioms EclearProofs.eclear_disproof_mutant_m2_drop_productive_guard
+#print axioms EclearProofs.eclear_disproof_mutant_m3_skip_root_context
+
+-- Section 11: VerifyAxioms.EclearGoldenVectors (Zero-Axiom Executable 64-Vector Eclear Oracle)
+#print axioms VerifyAxioms.EclearGoldenVectors.canonicalCases
+#print axioms VerifyAxioms.EclearGoldenVectors.jsonCase
+#print axioms VerifyAxioms.EclearGoldenVectors.buildEclearPayload

@@ -5,6 +5,9 @@ defaultTargets = [
   "DecrementalEgglog",
   "OptimisticRollback",
   "NonVacuity",
+  "Spec",
+  "EclearProofs",
+  "DredEgglogAll",
   "Challenge",
   "VerifyAxioms"
 ]
@@ -17,6 +20,16 @@ name = "OptimisticRollback"
 
 [[lean_lib]]
 name = "NonVacuity"
+
+[[lean_lib]]
+name = "Spec"
+roots = ["Spec.EclearSpec"]
+
+[[lean_lib]]
+name = "EclearProofs"
+
+[[lean_lib]]
+name = "DredEgglogAll"
 
 [[lean_lib]]
 name = "Challenge"

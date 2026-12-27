@@ -201,3 +201,98 @@ status:
       sorry_count: 0
       axioms: []
       comparator_config: "comparator.json"
+    - declaration: "EclearProofs.productiveFixedPoint_iff_productiveClass"
+      file: "lean/EclearProofs.lean"
+      sorry_count: 0
+      axioms: []
+      comparator_config: "comparator.json"
+    - declaration: "EclearProofs.isReachable_iff_reachableIn"
+      file: "lean/EclearProofs.lean"
+      sorry_count: 0
+      axioms: []
+      comparator_config: "comparator.json"
+    - declaration: "EclearProofs.eclearStep_subset"
+      file: "lean/EclearProofs.lean"
+      sorry_count: 0
+      axioms: []
+      comparator_config: "comparator.json"
+    - declaration: "EclearProofs.eclear_subset"
+      file: "lean/EclearProofs.lean"
+      sorry_count: 0
+      axioms: []
+      comparator_config: "comparator.json"
+    - declaration: "EclearProofs.eclear_card_le"
+      file: "lean/EclearProofs.lean"
+      sorry_count: 0
+      axioms: []
+      comparator_config: "comparator.json"
+    - declaration: "EclearProofs.eclearStep_monotone"
+      file: "lean/EclearProofs.lean"
+      sorry_count: 0
+      axioms: []
+      comparator_config: "comparator.json"
+    - declaration: "EclearProofs.eclear_is_fixpoint"
+      file: "lean/EclearProofs.lean"
+      sorry_count: 0
+      axioms: []
+      comparator_config: "comparator.json"
+    - declaration: "EclearProofs.eclear_idempotent"
+      file: "lean/EclearProofs.lean"
+      sorry_count: 0
+      axioms: []
+      comparator_config: "comparator.json"
+    - declaration: "EclearProofs.eclear_preserves_legal_acyclic_extractions"
+      file: "lean/EclearProofs.lean"
+      sorry_count: 0
+      axioms: []
+      comparator_config: "comparator.json"
+    - declaration: "EclearProofs.eclear_zero_optimal_dag_cost_loss"
+      file: "lean/EclearProofs.lean"
+      sorry_count: 0
+      axioms: []
+      comparator_config: "comparator.json"
+    - declaration: "EclearProofs.eclear_zero_weighted_dag_cost_loss"
+      file: "lean/EclearProofs.lean"
+      sorry_count: 0
+      axioms: []
+      comparator_config: "comparator.json"
+    - declaration: "EclearProofs.eclear_eliminates_self_loops"
+      file: "lean/EclearProofs.lean"
+      sorry_count: 0
+      axioms: []
+      comparator_config: "comparator.json"
+    - declaration: "EclearProofs.eclear_eliminates_nonproductive_cycles"
+      file: "lean/EclearProofs.lean"
+      sorry_count: 0
+      axioms: []
+      comparator_config: "comparator.json"
+    - declaration: "EclearProofs.eclear_eliminates_root_context_dead"
+      file: "lean/EclearProofs.lean"
+      sorry_count: 0
+      axioms: []
+      comparator_config: "comparator.json"
+    - declaration: "EclearProofs.eclear_eliminates_root_back_edges"
+      file: "lean/EclearProofs.lean"
+      sorry_count: 0
+      axioms: []
+      comparator_config: "comparator.json"
+    - declaration: "EclearProofs.eclear_non_vacuity_witness"
+      file: "lean/EclearProofs.lean"
+      sorry_count: 0
+      axioms: []
+      comparator_config: "comparator.json"
+    - declaration: "EclearProofs.eclear_disproof_mutant_m1_keep_self_loop"
+      file: "lean/EclearProofs.lean"
+      sorry_count: 0
+      axioms: []
+      comparator_config: "comparator.json"
+    - declaration: "EclearProofs.eclear_disproof_mutant_m2_drop_productive_guard"
+      file: "lean/EclearProofs.lean"
+      sorry_count: 0
+      axioms: []
+      comparator_config: "comparator.json"
+    - declaration: "EclearProofs.eclear_disproof_mutant_m3_skip_root_context"
+      file: "lean/EclearProofs.lean"
+      sorry_count: 0
+      axioms: []
+      comparator_config: "comparator.json"

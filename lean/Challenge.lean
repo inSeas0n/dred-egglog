@@ -1,4 +1,4 @@
-import OptimisticRollback
+import DredEgglogAll
 
 /-!
 # The Theorems of `dred-egglog` (`DRed-CC`, `DRed-Extract`, `DRed-TMS`, `OptimisticRollback`), Restated, and Their Axioms (`Challenge.lean`)
@@ -17,6 +17,8 @@ convention (Pure `Init`-only Lean 4.37.0, `0` Mathlib, `0` external libraries):
 
 open DecrementalEgglog
 open OptimisticRollback
+open Spec.EclearSpec
+open EclearProofs
 
 namespace DecrementalEgglog.Challenge
 
@@ -54,6 +56,15 @@ example {V : Type u} (G : TaggedGraph V) (ep : Nat) (u v : V) (t : Nat) :
 example {V : Type u} (G : TaggedGraph V) (ep : Nat) (u v : V) (t : Nat) :
     (commitEpoch G ep).edge u v t =
       ((t = 0 ∧ (G.edge u v 0 ∨ G.edge u v ep)) ∨ (t ≠ 0 ∧ t ≠ ep ∧ G.edge u v t)) := rfl
+
+example (e : HyperEdge) :
+    noSelfLoop e = !(memNat e.head e.children) := rfl
+
+example (root : Nat) (G : List HyperEdge) (e : HyperEdge) :
+    eclearKeepEdge root G e = (noSelfLoop e && isLocallyProductive G e && isRootContextAlive root G e) := rfl
+
+example (root : Nat) (G : List HyperEdge) :
+    eclearPrune root G = eclearPruneLoop root G.length G := rfl
 
 /-! ## Theorem T1: Well-Founded Rank Acyclicity (1 Flagship Theorem) -/
 
@@ -306,6 +317,95 @@ example :
     ¬ SpecEquiv witnessBaseGraph witnessRule .a .c :=
   OptimisticRollback.optimistic_non_vacuity_witness
 
+/-! ## Theorem T9: Eclear Polynomial B-Hypergraph Removable-Cycle Pruning (`arXiv:2612.04180`, 19 Flagship Theorems) -/
+
+example (G : List HyperEdge) (v : Nat) :
+    memNat v (productiveFixedPoint G) = true ↔ ProductiveClass G v :=
+  EclearProofs.productiveFixedPoint_iff_productiveClass G v
+
+example (G : List HyperEdge) (src dst : Nat) :
+    isReachable G src dst = true ↔ ReachableIn G src dst :=
+  EclearProofs.isReachable_iff_reachableIn G src dst
+
+example (root : Nat) (G : List HyperEdge) (e : HyperEdge)
+    (he : e ∈ eclearStep root G) : e ∈ G :=
+  EclearProofs.eclearStep_subset root G e he
+
+example (root : Nat) (G : List HyperEdge) (e : HyperEdge)
+    (he : e ∈ eclearPrune root G) : e ∈ G :=
+  EclearProofs.eclear_subset root G e he
+
+example (root : Nat) (G : List HyperEdge) :
+    (eclearPrune root G).length ≤ G.length :=
+  EclearProofs.eclear_card_le root G
+
+example (root : Nat) (G1 G2 : List HyperEdge)
+    (hSub : ∀ e, e ∈ G1 → e ∈ G2) :
+    ∀ e, e ∈ eclearStep root G1 → e ∈ eclearStep root G2 :=
+  EclearProofs.eclearStep_monotone root G1 G2 hSub
+
+example (root : Nat) (G : List HyperEdge) :
+    eclearStep root (eclearPrune root G) = eclearPrune root G :=
+  EclearProofs.eclear_is_fixpoint root G
+
+example (root : Nat) (G : List HyperEdge) :
+    eclearPrune root (eclearPrune root G) = eclearPrune root G :=
+  EclearProofs.eclear_idempotent root G
+
+example (root : Nat) (G ext : List HyperEdge) :
+    IsLegalAcyclicExtraction (eclearPrune root G) root ext ↔
+    IsLegalAcyclicExtraction G root ext :=
+  EclearProofs.eclear_preserves_legal_acyclic_extractions root G ext
+
+example (root : Nat) (G ext : List HyperEdge) (cost : List HyperEdge → Nat) :
+    IsOptimalExtraction (eclearPrune root G) root cost ext ↔
+    IsOptimalExtraction G root cost ext :=
+  EclearProofs.eclear_zero_optimal_dag_cost_loss root G ext cost
+
+example (root : Nat) (G ext : List HyperEdge) :
+    IsOptimalExtraction (eclearPrune root G) root dagEdgeWeight ext ↔
+    IsOptimalExtraction G root dagEdgeWeight ext :=
+  EclearProofs.eclear_zero_weighted_dag_cost_loss root G ext
+
+example (root : Nat) (G : List HyperEdge) (e : HyperEdge)
+    (he : e ∈ eclearPrune root G) : e.head ∉ e.children :=
+  EclearProofs.eclear_eliminates_self_loops root G e he
+
+example (root : Nat) (G : List HyperEdge) (e : HyperEdge)
+    (he : e ∈ eclearPrune root G) :
+    ProductiveClass (eclearPrune root G) e.head ∧
+    ∀ c, c ∈ e.children → ProductiveClass (removeHead (eclearPrune root G) e.head) c :=
+  EclearProofs.eclear_eliminates_nonproductive_cycles root G e he
+
+example (root : Nat) (G : List HyperEdge) (e : HyperEdge)
+    (he : e ∈ eclearPrune root G) :
+    ReachableIn (removeHeads (eclearPrune root G) e.children) root e.head :=
+  EclearProofs.eclear_eliminates_root_context_dead root G e he
+
+example (root : Nat) (G : List HyperEdge) (e : HyperEdge)
+    (he : e ∈ eclearPrune root G) : root ∉ e.children :=
+  EclearProofs.eclear_eliminates_root_back_edges root G e he
+
+example :
+    IsLegalAcyclicExtraction eclearWitnessGraph 0 eclearWitnessExt ∧
+    IsLegalAcyclicExtraction (eclearPrune 0 eclearWitnessGraph) 0 eclearWitnessExt ∧
+    (eclearPrune 0 eclearWitnessGraph).length < eclearWitnessGraph.length ∧
+    IsOptimalExtraction (eclearPrune 0 eclearWitnessGraph) 0 dagEdgeWeight eclearWitnessExt :=
+  EclearProofs.eclear_non_vacuity_witness
+
+example :
+    ¬ (∀ e, e ∈ eclearPruneMutantM1 0 mutantM1Graph → e.head ∉ e.children) :=
+  EclearProofs.eclear_disproof_mutant_m1_keep_self_loop
+
+example :
+    ¬ (∀ e, e ∈ eclearPruneMutantM2 0 mutantM2Graph →
+        ProductiveClass (eclearPruneMutantM2 0 mutantM2Graph) e.head) :=
+  EclearProofs.eclear_disproof_mutant_m2_drop_productive_guard
+
+example :
+    ¬ (∀ e, e ∈ eclearPruneMutantM3 0 mutantM3Graph → 0 ∉ e.children) :=
+  EclearProofs.eclear_disproof_mutant_m3_skip_root_context
+
 /-! ## Strict Literally Zero-Axiom Pinning (`permitted_axioms = []`, 22/22 Flagship Theorems) -/
 
 /-- info: 'DecrementalEgglog.well_founded_no_ghosts' does not depend on any axioms -/
@@ -395,5 +495,81 @@ example :
 /-- info: 'OptimisticRollback.optimistic_non_vacuity_witness' does not depend on any axioms -/
 #guard_msgs (whitespace := lax) in
 #print axioms OptimisticRollback.optimistic_non_vacuity_witness
+
+/-- info: 'EclearProofs.productiveFixedPoint_iff_productiveClass' does not depend on any axioms -/
+#guard_msgs (whitespace := lax) in
+#print axioms EclearProofs.productiveFixedPoint_iff_productiveClass
+
+/-- info: 'EclearProofs.isReachable_iff_reachableIn' does not depend on any axioms -/
+#guard_msgs (whitespace := lax) in
+#print axioms EclearProofs.isReachable_iff_reachableIn
+
+/-- info: 'EclearProofs.eclearStep_subset' does not depend on any axioms -/
+#guard_msgs (whitespace := lax) in
+#print axioms EclearProofs.eclearStep_subset
+
+/-- info: 'EclearProofs.eclear_subset' does not depend on any axioms -/
+#guard_msgs (whitespace := lax) in
+#print axioms EclearProofs.eclear_subset
+
+/-- info: 'EclearProofs.eclear_card_le' does not depend on any axioms -/
+#guard_msgs (whitespace := lax) in
+#print axioms EclearProofs.eclear_card_le
+
+/-- info: 'EclearProofs.eclearStep_monotone' does not depend on any axioms -/
+#guard_msgs (whitespace := lax) in
+#print axioms EclearProofs.eclearStep_monotone
+
+/-- info: 'EclearProofs.eclear_is_fixpoint' does not depend on any axioms -/
+#guard_msgs (whitespace := lax) in
+#print axioms EclearProofs.eclear_is_fixpoint
+
+/-- info: 'EclearProofs.eclear_idempotent' does not depend on any axioms -/
+#guard_msgs (whitespace := lax) in
+#print axioms EclearProofs.eclear_idempotent
+
+/-- info: 'EclearProofs.eclear_preserves_legal_acyclic_extractions' does not depend on any axioms -/
+#guard_msgs (whitespace := lax) in
+#print axioms EclearProofs.eclear_preserves_legal_acyclic_extractions
+
+/-- info: 'EclearProofs.eclear_zero_optimal_dag_cost_loss' does not depend on any axioms -/
+#guard_msgs (whitespace := lax) in
+#print axioms EclearProofs.eclear_zero_optimal_dag_cost_loss
+
+/-- info: 'EclearProofs.eclear_zero_weighted_dag_cost_loss' does not depend on any axioms -/
+#guard_msgs (whitespace := lax) in
+#print axioms EclearProofs.eclear_zero_weighted_dag_cost_loss
+
+/-- info: 'EclearProofs.eclear_eliminates_self_loops' does not depend on any axioms -/
+#guard_msgs (whitespace := lax) in
+#print axioms EclearProofs.eclear_eliminates_self_loops
+
+/-- info: 'EclearProofs.eclear_eliminates_nonproductive_cycles' does not depend on any axioms -/
+#guard_msgs (whitespace := lax) in
+#print axioms EclearProofs.eclear_eliminates_nonproductive_cycles
+
+/-- info: 'EclearProofs.eclear_eliminates_root_context_dead' does not depend on any axioms -/
+#guard_msgs (whitespace := lax) in
+#print axioms EclearProofs.eclear_eliminates_root_context_dead
+
+/-- info: 'EclearProofs.eclear_eliminates_root_back_edges' does not depend on any axioms -/
+#guard_msgs (whitespace := lax) in
+#print axioms EclearProofs.eclear_eliminates_root_back_edges
+
+/-- info: 'EclearProofs.eclear_non_vacuity_witness' does not depend on any axioms -/
+#guard_msgs (whitespace := lax) in
+#print axioms EclearProofs.eclear_non_vacuity_witness
+
+/-- info: 'EclearProofs.eclear_disproof_mutant_m1_keep_self_loop' does not depend on any axioms -/
+#guard_msgs (whitespace := lax) in
+#print axioms EclearProofs.eclear_disproof_mutant_m1_keep_self_loop
+
+/-- info: 'EclearProofs.eclear_disproof_mutant_m2_drop_productive_guard' does not depend on any axioms -/
+#guard_msgs (whitespace := lax) in
+#print axioms EclearProofs.eclear_disproof_mutant_m2_drop_productive_guard
+
+/-- info: 'EclearProofs.eclear_disproof_mutant_m3_skip_root_context' does not depend on any axioms -/
+#guard_msgs (whitespace := lax) in
+#print axioms EclearProofs.eclear_disproof_mutant_m3_skip_root_context
 
 end DecrementalEgglog.Challenge
