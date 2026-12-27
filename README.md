@@ -2,7 +2,7 @@
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/hero-dark.svg">
     <source media="(prefers-color-scheme: light)" srcset="assets/hero-light.svg">
-    <img alt="DRed-CC v2: Proof-Carrying Decremental Egglog — 5,250.7x Leaf Speedup, 57.3x DRed-Extract, 19 Zero-Axiom Lean 4.37.0 Theorems (Palomar 5/5), Dual Go CLIs, 7 UNSAT + 8 SAT Z3 Suite" src="assets/hero-light.svg" width="100%">
+    <img alt="DRed-CC v2 (v1.3.0): Proof-Carrying Decremental &amp; Optimistic Egglog — 5,250.7x Leaf Speedup, 57.3x DRed-Extract, 22 Zero-Axiom Lean 4.37.0 Theorems (Palomar 5/5), Dual Go CLIs, 7 UNSAT + 8 SAT Z3 Suite" src="assets/hero-light.svg" width="100%">
   </picture>
 </p>
 
