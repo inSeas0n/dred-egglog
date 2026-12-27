@@ -1,0 +1,61 @@
+{
+  "ok": true,
+  "lean_check_level": "KERNEL_PARANOID",
+  "paranoid": true,
+  "palomar_ready": true,
+  "kernels_passed": [
+    "con-leche",
+    "con-ron",
+    "lean-kernel-challenge",
+    "leanchecker-paranoid",
+    "nanoda_bin"
+  ],
+  "kernels_skipped": [
+    "lean4lean:incompatible_olean_header_v4.37.0",
+    "lean4lean:incompatible_olean_header_v4.37.1"
+  ],
+  "site_root": "",
+  "include_staging": false,
+  "online": false,
+  "duration_ms": 9761,
+  "total_repos": 1,
+  "failed_repos": 0,
+  "repos": [
+    {
+      "repo": "dred-egglog",
+      "staging": false,
+      "repo_verified": true,
+      "doi_synced": true,
+      "sha256_policy": "full",
+      "sha256_verified": true,
+      "sha256_count": 75,
+      "lean_lexical_clean": true,
+      "lean_total_files": 18,
+      "lean_pos_files": 6,
+      "lean_neg_files": 12,
+      "lean_pos_theorems": 118,
+      "comparator_hash": "328bc2204d52c45f7b1ae0c0434194a81f4639bfb2ec2ff565c4f1931b44f4b9",
+      "kernels_passed": [
+        "con-leche",
+        "con-ron",
+        "lean-kernel-challenge",
+        "leanchecker-paranoid",
+        "nanoda_bin"
+      ],
+      "kernels_skipped": [
+        "lean4lean:incompatible_olean_header_v4.37.0",
+        "lean4lean:incompatible_olean_header_v4.37.1"
+      ],
+      "paranoid_checked_files": 2,
+      "paranoid_theorems_checked": 74,
+      "palomar_ready": true,
+      "tex_files": 1,
+      "tex_thm_envs": 4,
+      "version": "1.2.0",
+      "version_doi": "10.5281/zenodo.25502075",
+      "violations": []
+    }
+  ],
+  "site_violations": [],
+  "audit_scope": "clean_live_checkout_5kernel_paranoid"
+}
