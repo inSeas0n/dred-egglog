@@ -25,24 +25,23 @@ type edgeRec struct {
 }
 
 type vData struct {
-	active     bool
-	inTierL    bool
-	tierSClass ClassID
-	lct        uint32
-	ett        uint32
-
 	treeAdj    []adjEntry
 	nonTreeAdj []adjEntry
 	valLat     [MaxLattices]uint64
-	activeUse  bool
+	tierSClass ClassID
+	lct        uint32
+	ett        uint32
 	derivedDeg uint32
+	active     bool
+	inTierL    bool
+	activeUse  bool
 }
 
 type tierSComp struct {
-	id         ClassID
 	members    []RawID
-	inlineMem  [4]RawID
 	subLat     [MaxLattices]uint64
+	inlineMem  [4]RawID
+	id         ClassID
 	derivedDeg uint32
 }
 
@@ -219,7 +218,11 @@ func (f *connForest) allocTierSComp(cid ClassID, first RawID) *tierSComp {
 		sc.derivedDeg = 0
 	} else {
 		if len(f.tierSSlab) == 0 {
-			f.tierSSlab = make([]tierSComp, 64)
+			chunk := 64
+			if len(f.tierS) >= 128 {
+				chunk = 256
+			}
+			f.tierSSlab = make([]tierSComp, chunk)
 		}
 		sc = &f.tierSSlab[0]
 		f.tierSSlab = f.tierSSlab[1:]
@@ -238,7 +241,11 @@ func (f *connForest) allocTierSCompSlice(cid ClassID, members []RawID, subLat [M
 		f.tierSPool = f.tierSPool[:n-1]
 	} else {
 		if len(f.tierSSlab) == 0 {
-			f.tierSSlab = make([]tierSComp, 64)
+			chunk := 64
+			if len(f.tierS) >= 128 {
+				chunk = 256
+			}
+			f.tierSSlab = make([]tierSComp, chunk)
 		}
 		sc = &f.tierSSlab[0]
 		f.tierSSlab = f.tierSSlab[1:]
@@ -322,24 +329,28 @@ func (f *connForest) reset(numTerms int) {
 	} else {
 		f.bfsSide = make([]uint32, numTerms)
 	}
-	if cap(f.bfsParentV) >= numTerms {
-		f.bfsParentV = f.bfsParentV[:numTerms]
+	if len(f.bfsParentV) > 0 {
 		clear(f.bfsParentV)
-	} else {
-		f.bfsParentV = make([]RawID, numTerms)
+		f.bfsParentV = f.bfsParentV[:0]
 	}
-	if cap(f.bfsParentE) >= numTerms {
-		f.bfsParentE = f.bfsParentE[:numTerms]
+	if len(f.bfsParentE) > 0 {
 		clear(f.bfsParentE)
-	} else {
-		f.bfsParentE = make([]EdgeID, numTerms)
+		f.bfsParentE = f.bfsParentE[:0]
 	}
-	if cap(f.bfsParentR) >= numTerms {
-		f.bfsParentR = f.bfsParentR[:numTerms]
+	if len(f.bfsParentR) > 0 {
 		clear(f.bfsParentR)
-	} else {
-		f.bfsParentR = make([]uint32, numTerms)
+		f.bfsParentR = f.bfsParentR[:0]
 	}
+}
+
+func (f *connForest) ensureBFSParents() {
+	need := len(f.verts)
+	if len(f.bfsParentV) >= need {
+		return
+	}
+	f.bfsParentV = growSlice(f.bfsParentV, need)
+	f.bfsParentE = growSlice(f.bfsParentE, need)
+	f.bfsParentR = growSlice(f.bfsParentR, need)
 }
 
 func (f *connForest) nextPrio() uint64 {
@@ -353,6 +364,54 @@ func (f *connForest) allocClassID() ClassID {
 	return id
 }
 
+func (f *connForest) reserveVertCap(wantCap int) {
+	if wantCap <= len(f.verts) {
+		return
+	}
+	oldLen := len(f.verts)
+	if wantCap <= cap(f.verts) {
+		f.verts = f.verts[:wantCap]
+		for i := oldLen; i < wantCap; i++ {
+			f.verts[i] = vData{tierSClass: InvalidClass}
+		}
+		f.bfsSide = f.bfsSide[:wantCap]
+		clear(f.bfsSide[oldLen:wantCap])
+		return
+	}
+	gv := make([]vData, wantCap)
+	copy(gv, f.verts)
+	for i := oldLen; i < wantCap; i++ {
+		gv[i].tierSClass = InvalidClass
+	}
+	f.verts = gv
+
+	gs := make([]uint32, wantCap)
+	copy(gs, f.bfsSide)
+	f.bfsSide = gs
+}
+
+func (f *connForest) reserveTierS(n int) {
+	if n < 64 {
+		return
+	}
+	if len(f.tierS) == 0 {
+		f.tierS = make(map[ClassID]*tierSComp, n)
+	}
+	if len(f.tierSSlab) < n {
+		f.tierSSlab = make([]tierSComp, n)
+	}
+}
+
+func (f *connForest) reserveAdjSlab(slots int) {
+	if slots <= len(f.adjSlab) {
+		return
+	}
+	if slots > 65536 {
+		slots = 65536
+	}
+	f.adjSlab = make([]adjEntry, slots)
+}
+
 func (f *connForest) ensureVertCapacity(id RawID) {
 	need := int(id) + 1
 	if need <= len(f.verts) {
@@ -360,49 +419,32 @@ func (f *connForest) ensureVertCapacity(id RawID) {
 	}
 	oldLen := len(f.verts)
 	if need <= cap(f.verts) {
-		f.verts = f.verts[:need]
-		for i := oldLen; i < need; i++ {
+		newLen := cap(f.verts)
+		f.verts = f.verts[:newLen]
+		for i := oldLen; i < newLen; i++ {
 			f.verts[i] = vData{tierSClass: InvalidClass}
 		}
-		f.bfsSide = f.bfsSide[:need]
-		clear(f.bfsSide[oldLen:need])
-		f.bfsParentV = f.bfsParentV[:need]
-		clear(f.bfsParentV[oldLen:need])
-		f.bfsParentE = f.bfsParentE[:need]
-		clear(f.bfsParentE[oldLen:need])
-		f.bfsParentR = f.bfsParentR[:need]
-		clear(f.bfsParentR[oldLen:need])
+		f.bfsSide = f.bfsSide[:newLen]
+		clear(f.bfsSide[oldLen:newLen])
 		return
 	}
 	newCap := cap(f.verts) * 2
 	if newCap < need {
 		newCap = need
 	}
-	if newCap < 64 {
-		newCap = 64
+	if newCap < 256 {
+		newCap = 256
 	}
-	gv := make([]vData, need, newCap)
+	gv := make([]vData, newCap)
 	copy(gv, f.verts)
-	for i := oldLen; i < need; i++ {
+	for i := oldLen; i < newCap; i++ {
 		gv[i].tierSClass = InvalidClass
 	}
 	f.verts = gv
 
-	gs := make([]uint32, need, newCap)
+	gs := make([]uint32, newCap)
 	copy(gs, f.bfsSide)
 	f.bfsSide = gs
-
-	gpv := make([]RawID, need, newCap)
-	copy(gpv, f.bfsParentV)
-	f.bfsParentV = gpv
-
-	gpe := make([]EdgeID, need, newCap)
-	copy(gpe, f.bfsParentE)
-	f.bfsParentE = gpe
-
-	gpr := make([]uint32, need, newCap)
-	copy(gpr, f.bfsParentR)
-	f.bfsParentR = gpr
 }
 
 func (f *connForest) nextStamp() uint32 {
@@ -713,11 +755,11 @@ func (f *connForest) isEdgeAlive(eid EdgeID) bool {
 
 func (f *connForest) appendAdj(list []adjEntry, e adjEntry) []adjEntry {
 	if cap(list) == 0 {
-		if len(f.adjSlab) < 4 {
-			f.adjSlab = make([]adjEntry, 256)
+		if len(f.adjSlab) < 2 {
+			f.adjSlab = make([]adjEntry, 512)
 		}
-		list = f.adjSlab[:0:4]
-		f.adjSlab = f.adjSlab[4:]
+		list = f.adjSlab[:0:2]
+		f.adjSlab = f.adjSlab[2:]
 	}
 	return append(list, e)
 }
@@ -764,6 +806,7 @@ func (f *connForest) pathMaxEdge(u, v RawID) (uint32, EdgeID) {
 }
 
 func (f *connForest) tierSPathMaxEdge(u, v RawID) (uint32, EdgeID) {
+	f.ensureBFSParents()
 	stamp := f.nextStamp()
 	var qBuf [64]RawID
 	q := qBuf[:0]
@@ -818,6 +861,7 @@ func (f *connForest) treePathEdges(u, v RawID) ([]EdgeID, bool) {
 	if f.verts[u].inTierL {
 		return lctPathEdges(f.lctArena, f.verts[u].lct, f.verts[v].lct), true
 	}
+	f.ensureBFSParents()
 	stamp := f.nextStamp()
 	var qBuf [64]RawID
 	q := qBuf[:0]

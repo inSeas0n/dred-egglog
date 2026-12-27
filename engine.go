@@ -49,9 +49,14 @@ type attrValSet struct {
 }
 
 type baseLatSet struct {
-	bits0 uint64
-	count uint32 // 0 = empty, 1 = only bits0, >1 = see baseLatOverflow[k]
+	bits  [2]uint64
+	count uint32 // 0 = empty, 1..2 = inline bits[0..count-1], >2 = see baseLatOverflow[k]
 	_     uint32
+}
+
+type latWatchSet struct {
+	dids  [4]DerivID
+	count uint32 // 0 = empty, 1..4 = inline dids[0..count-1], >4 = see latWatchOverflow[lat][cid]
 }
 
 type ruleCompileInfo struct {
@@ -75,11 +80,11 @@ func packAttrValKey(key uint8, val uint32) uint64 {
 }
 
 type latGuardWitness struct {
-	lat        LatID
-	anchor     RawID
 	mask       uint64
+	anchor     RawID
+	actionIdx  uint16
+	lat        LatID
 	isTransfer bool
-	actionIdx  int
 }
 
 type termUseNode struct {
@@ -105,9 +110,11 @@ type vFactNode struct {
 }
 
 type factMeta struct {
-	canon    canonFactKey
-	vNodes   [MaxTermArity]uint32 // 1-based node index in vFactPool per unique arg (0 = dup/unused)
-	quotNode uint32               // 1-based node index in quotFactPool (0 = unset)
+	canon      canonFactKey
+	vNodes     [MaxTermArity]uint32 // 1-based node index in vFactPool per unique arg (0 = dup/unused)
+	quotNode   uint32               // 1-based node index in quotFactPool (0 = unset)
+	rank       uint32               // well-founded derivation rank (0 = base fact)
+	deltaStamp uint32               // O(1) stamp deduplication for deltaFactList
 }
 
 type quotFactNode struct {
@@ -302,10 +309,19 @@ func growSlice[T any](s []T, need int) []T {
 	if newCap < need {
 		newCap = need
 	}
-	if newCap < 64 {
-		newCap = 64
+	if newCap < 256 {
+		newCap = 256
 	}
 	grown := make([]T, need, newCap)
+	copy(grown, s)
+	return grown
+}
+
+func reserveSliceCap[T any](s []T, wantCap int) []T {
+	if cap(s) >= wantCap {
+		return s
+	}
+	grown := make([]T, len(s), wantCap)
 	copy(grown, s)
 	return grown
 }
@@ -320,15 +336,16 @@ type Engine struct {
 	ruleMeta []ruleCompileInfo
 
 	// Global immutable interning tables (preserved across RebuildFromBase).
-	terms          []TermKey
-	appTermIndex   map[appTermKey]RawID
-	constTermIndex map[constTermKey]RawID
-	termDepth      []uint32
+	terms             []TermKey
+	appTermIndex      map[appTermKey]RawID
+	constTermIndex    map[constTermKey]RawID
+	termDepth         []uint32
+	hasCompositeTerms bool
 
 	// Multi-provenance per-file base EDB store.
 	epoch           uint64
 	files           map[FileID]*normFile
-	baseTermCount   []int // indexed by RawID
+	baseTermCount   []int32 // indexed by RawID
 	baseUnionCount  map[UnionPair]int
 	baseUnionEpoch  map[UnionPair]uint64
 	baseFactCount   map[FactKey]int
@@ -355,7 +372,6 @@ type Engine struct {
 	activeAttrsOverflow map[uint64]map[uint32]struct{} // lazy overflow only when >1 distinct vals on (term, key)
 	activeAttrTerms     map[uint64]map[RawID]struct{}
 
-	factRank        map[packedFactKey]uint32
 	factSupportHead map[packedFactKey]uint32 // 1-based DerivID head into derivs via headPrev/headNext
 	factMeta        map[packedFactKey]factMeta
 	quotIndex       map[RelID]map[canonFactKey]quotBucket
@@ -393,11 +409,16 @@ type Engine struct {
 	factUseFree       uint32                   // 1-based free-list head (threaded via next)
 	factUseHead       map[packedFactKey]uint32 // 1-based head in factUsePool
 	attrDerivUses     map[NodeAttr]map[DerivID]struct{}
-	latWatchers       [MaxLattices]map[ClassID]map[DerivID]struct{}
+	latWatchSingle    [MaxLattices]map[ClassID]latWatchSet          // noscan inline single-entry per (lat, cid)
+	latWatchOverflow  [MaxLattices]map[ClassID]map[DerivID]struct{} // lazy overflow only when >1 watchers on (lat, cid)
+	watchedLatMask    uint8                                         // bitmask of LatIDs listened to by any registered rule
+	hasZeroLatRule    bool                                          // true if any rule has Mask==0 AtomLatGuard or LatTransfer!=nil
+	hasTermRule       bool                                          // true if any registered rule has an AtomTerm body atom
 
 	// Phase-3 saturation worklists & reusable scratch state (zero-alloc incremental semi-naive).
 	pendingUnions  []EdgeID
-	deltaFacts     map[packedFactKey]struct{}
+	deltaFactList  []FactKey
+	deltaFactStamp uint32
 	deltaTermList  []RawID
 	deltaTermMark  []uint32 // indexed by RawID (stamp-deduplicated deltaTerms)
 	deltaTermStamp uint32
@@ -414,7 +435,12 @@ type Engine struct {
 	dirtyFactsScratch    map[FactKey]struct{}
 	pendingRehashScratch map[RawID]struct{}
 	rqScratch            rankQueue
-	termDeltaScratch     map[RawID]int
+	normUnionSeen        map[UnionPair]struct{}
+	normFactSeen         map[FactKey]struct{}
+	normLatSeen          map[LatticeContrib]struct{}
+	normAttrSeen         map[NodeAttr]struct{}
+	termDeltaBuf         []int32
+	termDeltaTouched     []RawID
 	unionDeltaScratch    map[UnionPair]int
 	factDeltaScratch     map[FactKey]int
 	latDeltaScratch      map[LatticeContrib]int
@@ -524,17 +550,24 @@ func (e *Engine) resetDerivedState() {
 	}
 	if cap(e.termOpClass) >= n {
 		e.termOpClass = e.termOpClass[:n]
-		e.opClassPrev = e.opClassPrev[:n]
-		e.opClassNext = e.opClassNext[:n]
 	} else {
 		e.termOpClass = make([]ClassID, n)
-		e.opClassPrev = make([]RawID, n)
-		e.opClassNext = make([]RawID, n)
 	}
 	for i := range e.termOpClass {
 		e.termOpClass[i] = InvalidClass
-		e.opClassPrev[i] = InvalidRaw
-		e.opClassNext[i] = InvalidRaw
+	}
+	if e.hasTermRule || cap(e.opClassPrev) > 0 {
+		if cap(e.opClassPrev) >= n && cap(e.opClassNext) >= n {
+			e.opClassPrev = e.opClassPrev[:n]
+			e.opClassNext = e.opClassNext[:n]
+		} else {
+			e.opClassPrev = make([]RawID, n)
+			e.opClassNext = make([]RawID, n)
+		}
+		for i := range e.opClassPrev {
+			e.opClassPrev[i] = InvalidRaw
+			e.opClassNext[i] = InvalidRaw
+		}
 	}
 	if e.termsByOpClass == nil {
 		e.termsByOpClass = make(map[uint64]opClassBucket)
@@ -556,11 +589,6 @@ func (e *Engine) resetDerivedState() {
 		clear(e.activeAttrTerms)
 	}
 
-	if e.factRank == nil {
-		e.factRank = make(map[packedFactKey]uint32)
-	} else {
-		clear(e.factRank)
-	}
 	if e.factSupportHead == nil {
 		e.factSupportHead = make(map[packedFactKey]uint32)
 	} else {
@@ -658,21 +686,21 @@ func (e *Engine) resetDerivedState() {
 		clear(e.attrDerivUses)
 	}
 	for i := 0; i < MaxLattices; i++ {
-		if e.latWatchers[i] == nil {
-			e.latWatchers[i] = make(map[ClassID]map[DerivID]struct{})
+		if e.latWatchSingle[i] == nil {
+			e.latWatchSingle[i] = make(map[ClassID]latWatchSet)
 		} else {
-			for _, m := range e.latWatchers[i] {
+			clear(e.latWatchSingle[i])
+		}
+		if e.latWatchOverflow[i] != nil {
+			for _, m := range e.latWatchOverflow[i] {
 				e.freeDerivSet(m)
 			}
-			clear(e.latWatchers[i])
+			clear(e.latWatchOverflow[i])
 		}
 	}
 	e.pendingUnions = e.pendingUnions[:0]
-	if e.deltaFacts == nil {
-		e.deltaFacts = make(map[packedFactKey]struct{})
-	} else {
-		clear(e.deltaFacts)
-	}
+	e.deltaFactList = e.deltaFactList[:0]
+	e.deltaFactStamp = 1
 	e.deltaTermList = e.deltaTermList[:0]
 	if cap(e.deltaTermMark) >= n {
 		e.deltaTermMark = e.deltaTermMark[:n]
@@ -703,11 +731,42 @@ func (e *Engine) resetDerivedState() {
 	}
 }
 
+// ReserveTerms pre-allocates internal per-term slice slots and constant interning tables
+// for at least n distinct terms without changing any active or interned term counts.
+func (e *Engine) ReserveTerms(n int) {
+	if n <= cap(e.terms) {
+		return
+	}
+	e.terms = reserveSliceCap(e.terms, n)
+	e.termDepth = reserveSliceCap(e.termDepth, n)
+	if len(e.constTermIndex) == 0 {
+		e.constTermIndex = make(map[constTermKey]RawID, n)
+	}
+	e.ensureTermSlotsLen(n)
+}
+
 func (e *Engine) ensureTermSlots(id RawID) {
 	need := int(id) + 1
 	if need <= len(e.termActive) && need <= len(e.baseTermCount) {
 		return
 	}
+	target := need
+	if c := cap(e.termActive); c >= target {
+		target = c
+	} else {
+		newCap := c * 2
+		if newCap < target {
+			newCap = target
+		}
+		if newCap < 256 {
+			newCap = 256
+		}
+		target = newCap
+	}
+	e.ensureTermSlotsLen(target)
+}
+
+func (e *Engine) ensureTermSlotsLen(need int) {
 	oldAct := len(e.termActive)
 	if need > oldAct {
 		e.termActive = growSlice(e.termActive, need)
@@ -716,12 +775,18 @@ func (e *Engine) ensureTermSlots(id RawID) {
 			e.termRank[i] = infRank
 		}
 		e.termOpClass = growSlice(e.termOpClass, need)
-		e.opClassPrev = growSlice(e.opClassPrev, need)
-		e.opClassNext = growSlice(e.opClassNext, need)
 		for i := oldAct; i < need; i++ {
 			e.termOpClass[i] = InvalidClass
-			e.opClassPrev[i] = InvalidRaw
-			e.opClassNext[i] = InvalidRaw
+		}
+		if e.hasTermRule {
+			oldPrev := len(e.opClassPrev)
+			e.opClassPrev = growSlice(e.opClassPrev, need)
+			e.opClassNext = growSlice(e.opClassNext, need)
+			for i := oldPrev; i < need; i++ {
+				e.opClassPrev[i] = InvalidRaw
+				e.opClassNext[i] = InvalidRaw
+			}
+			e.deltaTermMark = growSlice(e.deltaTermMark, need)
 		}
 		e.termSkolemHead = growSlice(e.termSkolemHead, need)
 		e.vFactHead = growSlice(e.vFactHead, need)
@@ -730,14 +795,12 @@ func (e *Engine) ensureTermSlots(id RawID) {
 		e.termUseHead = growSlice(e.termUseHead, need)
 		e.termUseCount = growSlice(e.termUseCount, need)
 		e.termUseMark = growSlice(e.termUseMark, need)
-		e.deltaTermMark = growSlice(e.deltaTermMark, need)
 		e.scratchSeen = growSlice(e.scratchSeen, need)
 	}
 	if need > len(e.baseTermCount) {
 		e.baseTermCount = growSlice(e.baseTermCount, need)
 	}
-	e.buckets.ensureTerm(id)
-	e.forest.ensureVertCapacity(id)
+	e.forest.reserveVertCap(need)
 }
 
 func bodyAtomVarsMask(a BodyAtom) uint16 {
@@ -783,6 +846,7 @@ func actionVarsMask(act HeadAction) uint16 {
 
 // AddRule registers a monotone Stratum-0 rule and saturates any existing state against it.
 func (e *Engine) AddRule(r Rule) {
+	wasTermRule := e.hasTermRule
 	e.rules = append(e.rules, r)
 	var meta ruleCompileInfo
 	multiRel := 0
@@ -791,6 +855,15 @@ func (e *Engine) AddRule(r Rule) {
 		actVars |= actionVarsMask(act)
 	}
 	for i, a := range r.Body {
+		if a.Kind == AtomTerm {
+			e.hasTermRule = true
+		}
+		if a.Kind == AtomLatGuard && a.Lat < MaxLattices {
+			e.watchedLatMask |= 1 << a.Lat
+			if a.Mask == 0 {
+				e.hasZeroLatRule = true
+			}
+		}
 		if a.Kind == AtomRel && a.Arity >= 2 {
 			multiRel++
 		}
@@ -829,16 +902,55 @@ func (e *Engine) AddRule(r Rule) {
 		}
 	}
 	for _, act := range r.Actions {
-		if act.Kind == ActionLat && act.LatTransfer != nil && (nonGateVars&(1<<act.SrcVar)) == 0 {
-			meta.latTransUnbnd = true
-			break
+		if act.Kind == ActionLat && act.LatTransfer != nil {
+			if act.SrcLat < MaxLattices {
+				e.watchedLatMask |= 1 << act.SrcLat
+			}
+			e.hasZeroLatRule = true
+			if (nonGateVars & (1 << act.SrcVar)) == 0 {
+				meta.latTransUnbnd = true
+			}
 		}
 	}
 	meta.canWCOJ = multiRel >= 2
 	e.ruleMeta = append(e.ruleMeta, meta)
+	if !wasTermRule && e.hasTermRule && e.liveTermCount > 0 {
+		e.backfillTermOpClassIndices()
+	}
 	if e.liveTermCount > 0 {
 		e.seedAllToDelta()
 		e.saturatePhase3()
+	}
+}
+
+func (e *Engine) backfillTermOpClassIndices() {
+	need := len(e.termActive)
+	if len(e.opClassPrev) < need {
+		oldPrev := len(e.opClassPrev)
+		e.opClassPrev = growSlice(e.opClassPrev, need)
+		e.opClassNext = growSlice(e.opClassNext, need)
+		for i := oldPrev; i < need; i++ {
+			e.opClassPrev[i] = InvalidRaw
+			e.opClassNext[i] = InvalidRaw
+		}
+	}
+	if len(e.deltaTermMark) < need {
+		e.deltaTermMark = growSlice(e.deltaTermMark, need)
+	}
+	for id, active := range e.termActive {
+		if !active {
+			continue
+		}
+		t := RawID(id)
+		op := e.terms[t].Op
+		if e.activeTermByOp[op] == nil {
+			e.activeTermByOp[op] = make(map[RawID]struct{})
+		}
+		e.activeTermByOp[op][t] = struct{}{}
+		cid := e.termOpClass[t]
+		if cid != InvalidClass {
+			e.linkTermOpClassBucket(t, cid)
+		}
 	}
 }
 
@@ -900,6 +1012,10 @@ func (e *Engine) InternApp(op OpID, children ...RawID) RawID {
 	e.termDepth = append(e.termDepth, depth)
 	e.appTermIndex[ak] = id
 	e.ensureTermSlots(id)
+	if len(children) > 0 {
+		e.hasCompositeTerms = true
+		e.buckets.ensureTerm(id)
+	}
 	return id
 }
 
@@ -1085,6 +1201,14 @@ func (e *Engine) LatticeValue(lat LatID, id RawID) uint64 {
 	return e.forest.classLattices(c)[lat]
 }
 
+// ClassLattices returns all join-semilattice bitmasks of equivalence class c in one lookup.
+func (e *Engine) ClassLattices(c ClassID) [MaxLattices]uint64 {
+	if c == InvalidClass {
+		return [MaxLattices]uint64{}
+	}
+	return e.forest.classLattices(c)
+}
+
 // HasFact reports canonical membership of f modulo current equivalence classes.
 func (e *Engine) HasFact(f FactKey) bool {
 	ck, ok := e.canonicalizeFact(f)
@@ -1171,8 +1295,12 @@ func (e *Engine) QueryFactsByCol(rel RelID, col uint8, cid ClassID) []FactKey {
 // LiveTerms returns all currently active RawIDs in ascending order.
 func (e *Engine) LiveTerms() []RawID {
 	out := make([]RawID, 0, e.liveTermCount)
-	for id, active := range e.termActive {
-		if active {
+	limit := len(e.terms)
+	if limit > len(e.termActive) {
+		limit = len(e.termActive)
+	}
+	for id := 0; id < limit; id++ {
+		if e.termActive[id] {
 			out = append(out, RawID(id))
 		}
 	}
@@ -1321,7 +1449,17 @@ func appendUniqueSmall[T comparable](dst []T, item T) []T {
 }
 
 func resetDeltaScratchMap[K comparable](m map[K]int) map[K]int {
-	if len(m) > 256 {
+	if len(m) > 8192 {
+		return nil
+	}
+	if len(m) > 0 {
+		clear(m)
+	}
+	return m
+}
+
+func resetNormScratchSet[K comparable](m map[K]struct{}) map[K]struct{} {
+	if len(m) > 8192 {
 		return nil
 	}
 	if len(m) > 0 {
@@ -1345,47 +1483,74 @@ func (e *Engine) addNormTermRec(id RawID, stamp uint32, dst *[]RawID) {
 	}
 }
 
-// normalizeSnapshot deduplicates a FileSnapshot and closes terms over all referenced subterms
-// into compact pointer-free slices using the reusable Engine stamp array (zero map allocs on small files).
-func (e *Engine) normalizeSnapshot(snap FileSnapshot) *normFile {
-	nf := &normFile{}
+func (e *Engine) normalizeSnapshotInto(
+	snap FileSnapshot,
+	nf *normFile,
+	termsSlab *[]RawID,
+	unionsSlab *[]UnionPair,
+	factsSlab *[]FactKey,
+	latsSlab *[]LatticeContrib,
+	attrsSlab *[]NodeAttr,
+) {
 	stamp := e.nextScratchStamp()
-	if n := len(snap.Terms); n > 0 {
-		nf.terms = make([]RawID, 0, n)
+	t0 := len(*termsSlab)
+	if len(snap.Terms) > 0 {
 		for _, t := range snap.Terms {
-			e.addNormTermRec(t, stamp, &nf.terms)
+			e.addNormTermRec(t, stamp, termsSlab)
 		}
 	}
 	if n := len(snap.Unions); n > 0 {
-		nf.unions = make([]UnionPair, 0, n)
+		u0 := len(*unionsSlab)
 		var seen map[UnionPair]struct{}
 		if n > 12 {
-			seen = make(map[UnionPair]struct{}, n)
+			if e.normUnionSeen == nil {
+				e.normUnionSeen = make(map[UnionPair]struct{}, n)
+			}
+			seen = e.normUnionSeen
 		}
 		for _, u := range snap.Unions {
 			if u.A == InvalidRaw || u.B == InvalidRaw || int(u.A) >= len(e.terms) || int(u.B) >= len(e.terms) {
 				continue
 			}
-			e.addNormTermRec(u.A, stamp, &nf.terms)
-			e.addNormTermRec(u.B, stamp, &nf.terms)
+			e.addNormTermRec(u.A, stamp, termsSlab)
+			e.addNormTermRec(u.B, stamp, termsSlab)
 			if u.A != u.B {
 				p := canonicalUnionPair(u.A, u.B)
 				if seen != nil {
 					if _, dup := seen[p]; !dup {
 						seen[p] = struct{}{}
-						nf.unions = append(nf.unions, p)
+						*unionsSlab = append(*unionsSlab, p)
 					}
 				} else {
-					nf.unions = appendUniqueSmall(nf.unions, p)
+					sub := (*unionsSlab)[u0:]
+					dup := false
+					for i := range sub {
+						if sub[i] == p {
+							dup = true
+							break
+						}
+					}
+					if !dup {
+						*unionsSlab = append(*unionsSlab, p)
+					}
 				}
 			}
 		}
+		if seen != nil {
+			e.normUnionSeen = resetNormScratchSet(seen)
+		}
+		if u1 := len(*unionsSlab); u1 > u0 {
+			nf.unions = (*unionsSlab)[u0:u1:u1]
+		}
 	}
 	if n := len(snap.Facts); n > 0 {
-		nf.facts = make([]FactKey, 0, n)
+		f0 := len(*factsSlab)
 		var seen map[FactKey]struct{}
 		if n > 12 {
-			seen = make(map[FactKey]struct{}, n)
+			if e.normFactSeen == nil {
+				e.normFactSeen = make(map[FactKey]struct{}, n)
+			}
+			seen = e.normFactSeen
 		}
 		for _, f := range snap.Facts {
 			valid := true
@@ -1399,60 +1564,148 @@ func (e *Engine) normalizeSnapshot(snap FileSnapshot) *normFile {
 				continue
 			}
 			for i := uint8(0); i < f.Arity; i++ {
-				e.addNormTermRec(f.Args[i], stamp, &nf.terms)
+				e.addNormTermRec(f.Args[i], stamp, termsSlab)
 			}
 			if seen != nil {
 				if _, dup := seen[f]; !dup {
 					seen[f] = struct{}{}
-					nf.facts = append(nf.facts, f)
+					*factsSlab = append(*factsSlab, f)
 				}
 			} else {
-				nf.facts = appendUniqueSmall(nf.facts, f)
+				sub := (*factsSlab)[f0:]
+				dup := false
+				for i := range sub {
+					if sub[i] == f {
+						dup = true
+						break
+					}
+				}
+				if !dup {
+					*factsSlab = append(*factsSlab, f)
+				}
 			}
+		}
+		if seen != nil {
+			e.normFactSeen = resetNormScratchSet(seen)
+		}
+		if f1 := len(*factsSlab); f1 > f0 {
+			nf.facts = (*factsSlab)[f0:f1:f1]
 		}
 	}
 	if n := len(snap.Lattices); n > 0 {
-		nf.lattices = make([]LatticeContrib, 0, n)
+		l0 := len(*latsSlab)
 		var seen map[LatticeContrib]struct{}
 		if n > 12 {
-			seen = make(map[LatticeContrib]struct{}, n)
+			if e.normLatSeen == nil {
+				e.normLatSeen = make(map[LatticeContrib]struct{}, n)
+			}
+			seen = e.normLatSeen
 		}
 		for _, lc := range snap.Lattices {
 			if lc.Lat >= MaxLattices || lc.Bits == 0 || lc.Target == InvalidRaw || int(lc.Target) >= len(e.terms) {
 				continue
 			}
-			e.addNormTermRec(lc.Target, stamp, &nf.terms)
+			e.addNormTermRec(lc.Target, stamp, termsSlab)
 			if seen != nil {
 				if _, dup := seen[lc]; !dup {
 					seen[lc] = struct{}{}
-					nf.lattices = append(nf.lattices, lc)
+					*latsSlab = append(*latsSlab, lc)
 				}
 			} else {
-				nf.lattices = appendUniqueSmall(nf.lattices, lc)
+				sub := (*latsSlab)[l0:]
+				dup := false
+				for i := range sub {
+					if sub[i] == lc {
+						dup = true
+						break
+					}
+				}
+				if !dup {
+					*latsSlab = append(*latsSlab, lc)
+				}
 			}
+		}
+		if seen != nil {
+			e.normLatSeen = resetNormScratchSet(seen)
+		}
+		if l1 := len(*latsSlab); l1 > l0 {
+			nf.lattices = (*latsSlab)[l0:l1:l1]
 		}
 	}
 	if n := len(snap.Attrs); n > 0 {
-		nf.attrs = make([]NodeAttr, 0, n)
+		a0 := len(*attrsSlab)
 		var seen map[NodeAttr]struct{}
 		if n > 12 {
-			seen = make(map[NodeAttr]struct{}, n)
+			if e.normAttrSeen == nil {
+				e.normAttrSeen = make(map[NodeAttr]struct{}, n)
+			}
+			seen = e.normAttrSeen
 		}
 		for _, a := range snap.Attrs {
 			if a.Term == InvalidRaw || int(a.Term) >= len(e.terms) {
 				continue
 			}
-			e.addNormTermRec(a.Term, stamp, &nf.terms)
+			e.addNormTermRec(a.Term, stamp, termsSlab)
 			if seen != nil {
 				if _, dup := seen[a]; !dup {
 					seen[a] = struct{}{}
-					nf.attrs = append(nf.attrs, a)
+					*attrsSlab = append(*attrsSlab, a)
 				}
 			} else {
-				nf.attrs = appendUniqueSmall(nf.attrs, a)
+				sub := (*attrsSlab)[a0:]
+				dup := false
+				for i := range sub {
+					if sub[i] == a {
+						dup = true
+						break
+					}
+				}
+				if !dup {
+					*attrsSlab = append(*attrsSlab, a)
+				}
 			}
 		}
+		if seen != nil {
+			e.normAttrSeen = resetNormScratchSet(seen)
+		}
+		if a1 := len(*attrsSlab); a1 > a0 {
+			nf.attrs = (*attrsSlab)[a0:a1:a1]
+		}
 	}
+	if t1 := len(*termsSlab); t1 > t0 {
+		nf.terms = (*termsSlab)[t0:t1:t1]
+	}
+}
+
+// normalizeSnapshot deduplicates a FileSnapshot and closes terms over all referenced subterms
+// into compact pointer-free slices using reusable Engine stamp/scratch buffers (zero per-shard map allocs).
+func (e *Engine) normalizeSnapshot(snap FileSnapshot) *normFile {
+	nf := &normFile{}
+	estTerms := len(snap.Terms) + 2*len(snap.Unions) + 2*len(snap.Facts) + len(snap.Lattices) + len(snap.Attrs)
+	if estTerms > len(e.terms) {
+		estTerms = len(e.terms)
+	}
+	var termsSlab []RawID
+	var unionsSlab []UnionPair
+	var factsSlab []FactKey
+	var latsSlab []LatticeContrib
+	var attrsSlab []NodeAttr
+	if estTerms > 0 {
+		termsSlab = make([]RawID, 0, estTerms)
+	}
+	if n := len(snap.Unions); n > 0 {
+		unionsSlab = make([]UnionPair, 0, n)
+	}
+	if n := len(snap.Facts); n > 0 {
+		factsSlab = make([]FactKey, 0, n)
+	}
+	if n := len(snap.Lattices); n > 0 {
+		latsSlab = make([]LatticeContrib, 0, n)
+	}
+	if n := len(snap.Attrs); n > 0 {
+		attrsSlab = make([]NodeAttr, 0, n)
+	}
+	e.normalizeSnapshotInto(snap, nf, &termsSlab, &unionsSlab, &factsSlab, &latsSlab, &attrsSlab)
 	return nf
 }
 
@@ -1467,116 +1720,6 @@ func (e *Engine) ApplyFileEdits(removed []FileID, updated map[FileID]FileSnapsho
 		return
 	}
 
-	// Build net base provenance deltas across the entire coalesced batch using reusable scratch maps.
-	var termDelta map[RawID]int
-	var unionDelta map[UnionPair]int
-	var factDelta map[FactKey]int
-	var latDelta map[LatticeContrib]int
-	var attrDelta map[NodeAttr]int
-
-	addNorm := func(nf *normFile, delta int) {
-		if len(nf.terms) > 0 {
-			if termDelta == nil {
-				if e.termDeltaScratch == nil {
-					e.termDeltaScratch = make(map[RawID]int, len(nf.terms))
-				}
-				termDelta = e.termDeltaScratch
-			}
-			for _, t := range nf.terms {
-				termDelta[t] += delta
-			}
-		}
-		if len(nf.unions) > 0 {
-			if unionDelta == nil {
-				if e.unionDeltaScratch == nil {
-					e.unionDeltaScratch = make(map[UnionPair]int, len(nf.unions))
-				}
-				unionDelta = e.unionDeltaScratch
-			}
-			for _, u := range nf.unions {
-				unionDelta[u] += delta
-			}
-		}
-		if len(nf.facts) > 0 {
-			if factDelta == nil {
-				if e.factDeltaScratch == nil {
-					e.factDeltaScratch = make(map[FactKey]int, len(nf.facts))
-				}
-				factDelta = e.factDeltaScratch
-			}
-			for _, f := range nf.facts {
-				factDelta[f] += delta
-			}
-		}
-		if len(nf.lattices) > 0 {
-			if latDelta == nil {
-				if e.latDeltaScratch == nil {
-					e.latDeltaScratch = make(map[LatticeContrib]int, len(nf.lattices))
-				}
-				latDelta = e.latDeltaScratch
-			}
-			for _, lc := range nf.lattices {
-				latDelta[lc] += delta
-			}
-		}
-		if len(nf.attrs) > 0 {
-			if attrDelta == nil {
-				if e.attrDeltaScratch == nil {
-					e.attrDeltaScratch = make(map[NodeAttr]int, len(nf.attrs))
-				}
-				attrDelta = e.attrDeltaScratch
-			}
-			for _, a := range nf.attrs {
-				attrDelta[a] += delta
-			}
-		}
-	}
-
-	if len(removed) == 0 && len(updated) == 1 {
-		// Fast path for single-file updates: zero touched/newNorms map allocations.
-		for fid, snap := range updated {
-			if oldNF := e.files[fid]; oldNF != nil {
-				addNorm(oldNF, -1)
-			}
-			nf := e.normalizeSnapshot(snap)
-			addNorm(nf, +1)
-			e.files[fid] = nf
-		}
-	} else {
-		touched := make(map[FileID]struct{}, len(removed)+len(updated))
-		for _, fid := range removed {
-			if _, ok := e.files[fid]; ok {
-				touched[fid] = struct{}{}
-			}
-		}
-		for fid := range updated {
-			touched[fid] = struct{}{}
-		}
-		if len(touched) == 0 {
-			e.stats.NoOpApplies++
-			return
-		}
-		newNorms := make(map[FileID]*normFile, len(updated))
-		for fid := range touched {
-			if oldNF := e.files[fid]; oldNF != nil {
-				addNorm(oldNF, -1)
-			}
-			if snap, ok := updated[fid]; ok {
-				nf := e.normalizeSnapshot(snap)
-				newNorms[fid] = nf
-				addNorm(nf, +1)
-			}
-		}
-		// Update per-file snapshot map.
-		for fid := range touched {
-			if nf, ok := newNorms[fid]; ok {
-				e.files[fid] = nf
-			} else {
-				delete(e.files, fid)
-			}
-		}
-	}
-
 	// Partition net base changes into strict Step-0 Purges (old>0 -> new==0) and Phase-2B Additions (old==0 -> new>0).
 	var purgedTerms, addedTerms []RawID
 	var purgedUnions, addedUnions []UnionPair
@@ -1584,106 +1727,356 @@ func (e *Engine) ApplyFileEdits(removed []FileID, updated map[FileID]FileSnapsho
 	var purgedLats, addedLats []LatticeContrib
 	var purgedAttrs, addedAttrs []NodeAttr
 
-	for t, d := range termDelta {
-		if d == 0 {
-			continue
-		}
-		e.ensureTermSlots(t)
-		oldC := e.baseTermCount[t]
-		newC := oldC + d
-		if newC <= 0 {
-			e.baseTermCount[t] = 0
-			if oldC > 0 {
-				purgedTerms = append(purgedTerms, t)
-			}
-		} else {
-			e.baseTermCount[t] = newC
-			if oldC == 0 {
-				addedTerms = append(addedTerms, t)
+	// Pure-insert fast path: no removed files and none of the updated FileIDs exist yet in e.files.
+	// Every provenance delta is strictly +1, so we update base*Count directly with zero delta scratch maps.
+	pureInsert := len(removed) == 0 && len(updated) > 0
+	if pureInsert && len(e.files) > 0 {
+		for fid := range updated {
+			if _, exists := e.files[fid]; exists {
+				pureInsert = false
+				break
 			}
 		}
 	}
-	e.termDeltaScratch = resetDeltaScratchMap(e.termDeltaScratch)
 
-	for u, d := range unionDelta {
-		if d == 0 {
-			continue
-		}
-		oldC := e.baseUnionCount[u]
-		newC := oldC + d
-		if newC <= 0 {
-			delete(e.baseUnionCount, u)
-			if oldC > 0 {
-				purgedUnions = append(purgedUnions, u)
+	if pureInsert {
+		var totTermsRaw, totUnions, totFacts, totLats, totAttrs int
+		for _, snap := range updated {
+			sTerms := len(snap.Terms) + 2*len(snap.Unions) + 2*len(snap.Facts) + len(snap.Lattices) + len(snap.Attrs)
+			if sTerms > len(e.terms) {
+				sTerms = len(e.terms)
 			}
-		} else {
-			e.baseUnionCount[u] = newC
-			if oldC == 0 {
-				addedUnions = append(addedUnions, u)
+			totTermsRaw += sTerms
+			totUnions += len(snap.Unions)
+			totFacts += len(snap.Facts)
+			totLats += len(snap.Lattices)
+			totAttrs += len(snap.Attrs)
+		}
+		totTerms := totTermsRaw
+		if totTerms > len(e.terms) {
+			totTerms = len(e.terms)
+		}
+		if len(e.files) == 0 && len(updated) >= 8 {
+			e.files = make(map[FileID]*normFile, len(updated))
+		}
+		if len(e.baseUnionCount) == 0 && totUnions >= 32 {
+			e.baseUnionCount = make(map[UnionPair]int, totUnions)
+			e.baseUnionEpoch = make(map[UnionPair]uint64, totUnions)
+		}
+		if len(e.baseFactCount) == 0 && totFacts >= 32 {
+			e.baseFactCount = make(map[FactKey]int, totFacts)
+		}
+		if len(e.baseLatCount) == 0 && totLats >= 32 {
+			e.baseLatCount = make(map[LatticeContrib]int, totLats)
+			if len(e.baseLatSingle) == 0 {
+				e.baseLatSingle = make(map[uint64]baseLatSet, totLats)
 			}
 		}
-	}
-	e.unionDeltaScratch = resetDeltaScratchMap(e.unionDeltaScratch)
+		if len(e.baseAttrCount) == 0 && totAttrs >= 32 {
+			e.baseAttrCount = make(map[NodeAttr]int, totAttrs)
+		}
+		if totTerms > 0 {
+			addedTerms = make([]RawID, 0, totTerms)
+		}
+		if totUnions > 0 {
+			addedUnions = make([]UnionPair, 0, totUnions)
+		}
+		if totFacts > 0 {
+			addedFacts = make([]FactKey, 0, totFacts)
+		}
+		if totLats > 0 {
+			addedLats = make([]LatticeContrib, 0, totLats)
+		}
+		if totAttrs > 0 {
+			addedAttrs = make([]NodeAttr, 0, totAttrs)
+		}
 
-	for f, d := range factDelta {
-		if d == 0 {
-			continue
+		// Pack all normalized snapshots in this pure-insert batch into contiguous slabs
+		// (5 allocations instead of 5*len(updated) allocations!).
+		nfSlab := make([]normFile, len(updated))
+		var nfTermsSlab []RawID
+		var nfUnionsSlab []UnionPair
+		var nfFactsSlab []FactKey
+		var nfLatsSlab []LatticeContrib
+		var nfAttrsSlab []NodeAttr
+		if totTermsRaw > 0 {
+			nfTermsSlab = make([]RawID, 0, totTermsRaw)
 		}
-		oldC := e.baseFactCount[f]
-		newC := oldC + d
-		if newC <= 0 {
-			delete(e.baseFactCount, f)
-			if oldC > 0 {
-				purgedFacts = append(purgedFacts, f)
+		if totUnions > 0 {
+			nfUnionsSlab = make([]UnionPair, 0, totUnions)
+		}
+		if totFacts > 0 {
+			nfFactsSlab = make([]FactKey, 0, totFacts)
+		}
+		if totLats > 0 {
+			nfLatsSlab = make([]LatticeContrib, 0, totLats)
+		}
+		if totAttrs > 0 {
+			nfAttrsSlab = make([]NodeAttr, 0, totAttrs)
+		}
+		nfIdx := 0
+		for fid, snap := range updated {
+			nf := &nfSlab[nfIdx]
+			nfIdx++
+			e.normalizeSnapshotInto(snap, nf, &nfTermsSlab, &nfUnionsSlab, &nfFactsSlab, &nfLatsSlab, &nfAttrsSlab)
+			e.files[fid] = nf
+			for _, t := range nf.terms {
+				if int(t) >= len(e.baseTermCount) {
+					e.ensureTermSlots(t)
+				}
+				oldC := e.baseTermCount[t]
+				e.baseTermCount[t] = oldC + 1
+				if oldC == 0 {
+					addedTerms = append(addedTerms, t)
+				}
 			}
-		} else {
-			e.baseFactCount[f] = newC
-			if oldC == 0 {
-				addedFacts = append(addedFacts, f)
+			for _, u := range nf.unions {
+				oldC := e.baseUnionCount[u]
+				e.baseUnionCount[u] = oldC + 1
+				if oldC == 0 {
+					addedUnions = append(addedUnions, u)
+				}
+			}
+			for _, f := range nf.facts {
+				oldC := e.baseFactCount[f]
+				e.baseFactCount[f] = oldC + 1
+				if oldC == 0 {
+					addedFacts = append(addedFacts, f)
+				}
+			}
+			for _, lc := range nf.lattices {
+				oldC := e.baseLatCount[lc]
+				e.baseLatCount[lc] = oldC + 1
+				if oldC == 0 {
+					addedLats = append(addedLats, lc)
+				}
+			}
+			for _, a := range nf.attrs {
+				oldC := e.baseAttrCount[a]
+				e.baseAttrCount[a] = oldC + 1
+				if oldC == 0 {
+					addedAttrs = append(addedAttrs, a)
+				}
 			}
 		}
-	}
-	e.factDeltaScratch = resetDeltaScratchMap(e.factDeltaScratch)
+	} else {
+		// Build net base provenance deltas across the entire coalesced batch using flat term scratch + reusable maps.
+		if len(e.termDeltaBuf) < len(e.terms) {
+			e.termDeltaBuf = growSlice(e.termDeltaBuf, len(e.terms))
+		}
+		termDeltaTouched := e.termDeltaTouched[:0]
+		var unionDelta map[UnionPair]int
+		var factDelta map[FactKey]int
+		var latDelta map[LatticeContrib]int
+		var attrDelta map[NodeAttr]int
 
-	for lc, d := range latDelta {
-		if d == 0 {
-			continue
-		}
-		oldC := e.baseLatCount[lc]
-		newC := oldC + d
-		if newC <= 0 {
-			delete(e.baseLatCount, lc)
-			if oldC > 0 {
-				purgedLats = append(purgedLats, lc)
+		addNorm := func(nf *normFile, delta int) {
+			if len(nf.terms) > 0 {
+				d32 := int32(delta)
+				for _, t := range nf.terms {
+					if int(t) >= len(e.termDeltaBuf) {
+						e.termDeltaBuf = growSlice(e.termDeltaBuf, int(t)+1)
+					}
+					if e.termDeltaBuf[t] == 0 {
+						termDeltaTouched = append(termDeltaTouched, t)
+					}
+					e.termDeltaBuf[t] += d32
+				}
 			}
-		} else {
-			e.baseLatCount[lc] = newC
-			if oldC == 0 {
-				addedLats = append(addedLats, lc)
+			if len(nf.unions) > 0 {
+				if unionDelta == nil {
+					if e.unionDeltaScratch == nil {
+						e.unionDeltaScratch = make(map[UnionPair]int, len(nf.unions))
+					}
+					unionDelta = e.unionDeltaScratch
+				}
+				for _, u := range nf.unions {
+					unionDelta[u] += delta
+				}
+			}
+			if len(nf.facts) > 0 {
+				if factDelta == nil {
+					if e.factDeltaScratch == nil {
+						e.factDeltaScratch = make(map[FactKey]int, len(nf.facts))
+					}
+					factDelta = e.factDeltaScratch
+				}
+				for _, f := range nf.facts {
+					factDelta[f] += delta
+				}
+			}
+			if len(nf.lattices) > 0 {
+				if latDelta == nil {
+					if e.latDeltaScratch == nil {
+						e.latDeltaScratch = make(map[LatticeContrib]int, len(nf.lattices))
+					}
+					latDelta = e.latDeltaScratch
+				}
+				for _, lc := range nf.lattices {
+					latDelta[lc] += delta
+				}
+			}
+			if len(nf.attrs) > 0 {
+				if attrDelta == nil {
+					if e.attrDeltaScratch == nil {
+						e.attrDeltaScratch = make(map[NodeAttr]int, len(nf.attrs))
+					}
+					attrDelta = e.attrDeltaScratch
+				}
+				for _, a := range nf.attrs {
+					attrDelta[a] += delta
+				}
 			}
 		}
-	}
-	e.latDeltaScratch = resetDeltaScratchMap(e.latDeltaScratch)
 
-	for a, d := range attrDelta {
-		if d == 0 {
-			continue
-		}
-		oldC := e.baseAttrCount[a]
-		newC := oldC + d
-		if newC <= 0 {
-			delete(e.baseAttrCount, a)
-			if oldC > 0 {
-				purgedAttrs = append(purgedAttrs, a)
+		if len(removed) == 0 && len(updated) == 1 {
+			// Fast path for single-file updates: zero touched/newNorms map allocations.
+			for fid, snap := range updated {
+				if oldNF := e.files[fid]; oldNF != nil {
+					addNorm(oldNF, -1)
+				}
+				nf := e.normalizeSnapshot(snap)
+				addNorm(nf, +1)
+				e.files[fid] = nf
 			}
 		} else {
-			e.baseAttrCount[a] = newC
-			if oldC == 0 {
-				addedAttrs = append(addedAttrs, a)
+			touched := make(map[FileID]struct{}, len(removed)+len(updated))
+			for _, fid := range removed {
+				if _, ok := e.files[fid]; ok {
+					touched[fid] = struct{}{}
+				}
+			}
+			for fid := range updated {
+				touched[fid] = struct{}{}
+			}
+			if len(touched) == 0 {
+				e.stats.NoOpApplies++
+				return
+			}
+			newNorms := make(map[FileID]*normFile, len(updated))
+			for fid := range touched {
+				if oldNF := e.files[fid]; oldNF != nil {
+					addNorm(oldNF, -1)
+				}
+				if snap, ok := updated[fid]; ok {
+					nf := e.normalizeSnapshot(snap)
+					newNorms[fid] = nf
+					addNorm(nf, +1)
+				}
+			}
+			// Update per-file snapshot map.
+			for fid := range touched {
+				if nf, ok := newNorms[fid]; ok {
+					e.files[fid] = nf
+				} else {
+					delete(e.files, fid)
+				}
 			}
 		}
+
+		for _, t := range termDeltaTouched {
+			d := e.termDeltaBuf[t]
+			e.termDeltaBuf[t] = 0
+			if d == 0 {
+				continue
+			}
+			e.ensureTermSlots(t)
+			oldC := e.baseTermCount[t]
+			newC := oldC + d
+			if newC <= 0 {
+				e.baseTermCount[t] = 0
+				if oldC > 0 {
+					purgedTerms = append(purgedTerms, t)
+				}
+			} else {
+				e.baseTermCount[t] = newC
+				if oldC == 0 {
+					addedTerms = append(addedTerms, t)
+				}
+			}
+		}
+		e.termDeltaTouched = termDeltaTouched[:0]
+
+		for u, d := range unionDelta {
+			if d == 0 {
+				continue
+			}
+			oldC := e.baseUnionCount[u]
+			newC := oldC + d
+			if newC <= 0 {
+				delete(e.baseUnionCount, u)
+				if oldC > 0 {
+					purgedUnions = append(purgedUnions, u)
+				}
+			} else {
+				e.baseUnionCount[u] = newC
+				if oldC == 0 {
+					addedUnions = append(addedUnions, u)
+				}
+			}
+		}
+		e.unionDeltaScratch = resetDeltaScratchMap(e.unionDeltaScratch)
+
+		for f, d := range factDelta {
+			if d == 0 {
+				continue
+			}
+			oldC := e.baseFactCount[f]
+			newC := oldC + d
+			if newC <= 0 {
+				delete(e.baseFactCount, f)
+				if oldC > 0 {
+					purgedFacts = append(purgedFacts, f)
+				}
+			} else {
+				e.baseFactCount[f] = newC
+				if oldC == 0 {
+					addedFacts = append(addedFacts, f)
+				}
+			}
+		}
+		e.factDeltaScratch = resetDeltaScratchMap(e.factDeltaScratch)
+
+		for lc, d := range latDelta {
+			if d == 0 {
+				continue
+			}
+			oldC := e.baseLatCount[lc]
+			newC := oldC + d
+			if newC <= 0 {
+				delete(e.baseLatCount, lc)
+				if oldC > 0 {
+					purgedLats = append(purgedLats, lc)
+				}
+			} else {
+				e.baseLatCount[lc] = newC
+				if oldC == 0 {
+					addedLats = append(addedLats, lc)
+				}
+			}
+		}
+		e.latDeltaScratch = resetDeltaScratchMap(e.latDeltaScratch)
+
+		for a, d := range attrDelta {
+			if d == 0 {
+				continue
+			}
+			oldC := e.baseAttrCount[a]
+			newC := oldC + d
+			if newC <= 0 {
+				delete(e.baseAttrCount, a)
+				if oldC > 0 {
+					purgedAttrs = append(purgedAttrs, a)
+				}
+			} else {
+				e.baseAttrCount[a] = newC
+				if oldC == 0 {
+					addedAttrs = append(addedAttrs, a)
+				}
+			}
+		}
+		e.attrDeltaScratch = resetDeltaScratchMap(e.attrDeltaScratch)
 	}
-	e.attrDeltaScratch = resetDeltaScratchMap(e.attrDeltaScratch)
 
 	// Body-only no-op fast path: zero net EDB change!
 	hasPurges := len(purgedTerms) > 0 || len(purgedUnions) > 0 || len(purgedFacts) > 0 || len(purgedLats) > 0 || len(purgedAttrs) > 0
@@ -1847,52 +2240,73 @@ func (e *Engine) decBaseLatContrib(lc LatticeContrib) {
 	if s.count == 0 {
 		return
 	}
-	if s.count == 1 {
-		if s.bits0 == lc.Bits {
-			delete(e.baseLatSingle, k)
+	if s.count <= 2 {
+		for i := uint32(0); i < s.count; i++ {
+			if s.bits[i] == lc.Bits {
+				s.count--
+				s.bits[i] = s.bits[s.count]
+				s.bits[s.count] = 0
+				if s.count == 0 {
+					delete(e.baseLatSingle, k)
+				} else {
+					e.baseLatSingle[k] = s
+				}
+				return
+			}
 		}
 		return
 	}
 	m := e.baseLatOverflow[k]
 	delete(m, lc.Bits)
-	switch len(m) {
-	case 0:
+	if len(m) <= 2 {
 		delete(e.baseLatOverflow, k)
-		delete(e.baseLatSingle, k)
-	case 1:
-		var only uint64
-		for b := range m {
-			only = b
+		if len(m) == 0 {
+			delete(e.baseLatSingle, k)
+			return
 		}
-		delete(e.baseLatOverflow, k)
-		e.baseLatSingle[k] = baseLatSet{bits0: only, count: 1}
-	default:
-		s.count = uint32(len(m))
-		e.baseLatSingle[k] = s
+		var ns baseLatSet
+		for b := range m {
+			ns.bits[ns.count] = b
+			ns.count++
+		}
+		e.baseLatSingle[k] = ns
+		return
 	}
+	s.count = uint32(len(m))
+	e.baseLatSingle[k] = s
 }
 
-func (e *Engine) incBaseLatContrib(lc LatticeContrib) {
+func (e *Engine) incBaseLatContrib(lc LatticeContrib) uint64 {
 	if e.baseLatCount[lc] <= 0 {
-		return
+		return e.baseLatBits(lc.Target, lc.Lat)
 	}
-	e.ensureTermSlots(lc.Target)
+	if int(lc.Target) >= len(e.baseTermCount) {
+		e.ensureTermSlots(lc.Target)
+	}
 	k := packTermLatKey(lc.Target, lc.Lat)
 	s := e.baseLatSingle[k]
-	if s.count == 0 {
-		e.baseLatSingle[k] = baseLatSet{bits0: lc.Bits, count: 1}
-		return
-	}
-	if s.count == 1 {
-		if s.bits0 == lc.Bits {
-			return
+	if s.count <= 2 {
+		for i := uint32(0); i < s.count; i++ {
+			if s.bits[i] == lc.Bits {
+				return s.bits[0] | s.bits[1]
+			}
+		}
+		if s.count < 2 {
+			s.bits[s.count] = lc.Bits
+			s.count++
+			e.baseLatSingle[k] = s
+			return s.bits[0] | s.bits[1]
 		}
 		if e.baseLatOverflow == nil {
 			e.baseLatOverflow = make(map[uint64]map[uint64]struct{})
 		}
-		e.baseLatOverflow[k] = map[uint64]struct{}{s.bits0: {}, lc.Bits: {}}
-		e.baseLatSingle[k] = baseLatSet{count: 2}
-		return
+		e.baseLatOverflow[k] = map[uint64]struct{}{
+			s.bits[0]: {},
+			s.bits[1]: {},
+			lc.Bits:   {},
+		}
+		e.baseLatSingle[k] = baseLatSet{count: 3}
+		return s.bits[0] | s.bits[1] | lc.Bits
 	}
 	m := e.baseLatOverflow[k]
 	if _, exists := m[lc.Bits]; !exists {
@@ -1900,16 +2314,23 @@ func (e *Engine) incBaseLatContrib(lc LatticeContrib) {
 		s.count = uint32(len(m))
 		e.baseLatSingle[k] = s
 	}
+	var acc uint64
+	for b := range m {
+		acc |= b
+	}
+	return acc
 }
 
 func (e *Engine) baseLatBits(v RawID, lat LatID) uint64 {
 	k := packTermLatKey(v, lat)
 	s := e.baseLatSingle[k]
-	if s.count == 0 {
+	switch s.count {
+	case 0:
 		return 0
-	}
-	if s.count == 1 {
-		return s.bits0
+	case 1:
+		return s.bits[0]
+	case 2:
+		return s.bits[0] | s.bits[1]
 	}
 	var acc uint64
 	for bits := range e.baseLatOverflow[k] {
@@ -2136,18 +2557,81 @@ func (e *Engine) latMaskMinRank(lat LatID, anchor RawID, mask uint64) (uint32, b
 	if lat >= MaxLattices || !e.IsActiveTerm(anchor) {
 		return 0, false
 	}
+	if (e.baseLatBits(anchor, lat) & mask) == mask {
+		return 0, true
+	}
 	if (e.LatticeValue(lat, anchor) & mask) != mask {
 		return 0, false
+	}
+	// Fast path for single-bit masks (zero [64]uint32 init & branch-pruned BFS).
+	if (mask & (mask - 1)) == 0 {
+		best := infRank
+		for idx := e.vertexDerLatHead[anchor][lat]; idx != 0; idx = e.derivs[idx-1].headNext {
+			d := &e.derivs[idx-1]
+			if d.alive && (d.headBits&mask) != 0 && d.rank < best {
+				best = d.rank
+			}
+		}
+		if len(e.forest.verts[anchor].treeAdj) == 0 {
+			if best == infRank {
+				return 0, false
+			}
+			return best, true
+		}
+		type qItem struct {
+			v  RawID
+			br uint32
+		}
+		stamp := e.forest.nextStamp()
+		e.forest.bfsSide[anchor] = stamp
+		var qBuf [32]qItem
+		queue := append(qBuf[:0], qItem{v: anchor, br: 0})
+		for head := 0; head < len(queue); head++ {
+			cur := queue[head]
+			if cur.br >= best {
+				continue
+			}
+			if cur.v != anchor {
+				if (e.baseLatBits(cur.v, lat) & mask) != 0 {
+					best = cur.br
+					if best == 0 {
+						return 0, true
+					}
+					continue
+				}
+				for idx := e.vertexDerLatHead[cur.v][lat]; idx != 0; idx = e.derivs[idx-1].headNext {
+					d := &e.derivs[idx-1]
+					if !d.alive || (d.headBits&mask) == 0 {
+						continue
+					}
+					eff := maxU32(cur.br, d.rank)
+					if eff < best {
+						best = eff
+					}
+				}
+			}
+			for _, ae := range e.forest.verts[cur.v].treeAdj {
+				if e.forest.bfsSide[ae.to] != stamp {
+					nbr := maxU32(cur.br, ae.rank)
+					if nbr < best {
+						e.forest.bfsSide[ae.to] = stamp
+						queue = append(queue, qItem{v: ae.to, br: nbr})
+					}
+				}
+			}
+		}
+		if best == infRank {
+			return 0, false
+		}
+		return best, true
 	}
 	if (e.latBitsAtRankLe(lat, anchor, 0, mask) & mask) == mask {
 		return 0, true
 	}
 	// Single MSF tree BFS from anchor computing exact per-bit minimum arrival rank (zero-alloc stamp BFS)!
 	var bitMin [64]uint32
-	for b := 0; b < 64; b++ {
-		if (mask & (1 << uint(b))) != 0 {
-			bitMin[b] = infRank
-		}
+	for rem := mask; rem != 0; rem &= rem - 1 {
+		bitMin[bits.TrailingZeros64(rem)] = infRank
 	}
 	type qItem struct {
 		v  RawID
@@ -2161,7 +2645,7 @@ func (e *Engine) latMaskMinRank(lat LatID, anchor RawID, mask uint64) (uint32, b
 		cur := queue[head]
 		baseB := e.baseLatBits(cur.v, lat) & mask
 		for rem := baseB; rem != 0; {
-			b := trailingZeros64(rem)
+			b := bits.TrailingZeros64(rem)
 			if cur.br < bitMin[b] {
 				bitMin[b] = cur.br
 			}
@@ -2174,7 +2658,7 @@ func (e *Engine) latMaskMinRank(lat LatID, anchor RawID, mask uint64) (uint32, b
 			}
 			eff := maxU32(cur.br, d.rank)
 			for rem := d.headBits & mask; rem != 0; {
-				b := trailingZeros64(rem)
+				b := bits.TrailingZeros64(rem)
 				if eff < bitMin[b] {
 					bitMin[b] = eff
 				}
@@ -2190,7 +2674,7 @@ func (e *Engine) latMaskMinRank(lat LatID, anchor RawID, mask uint64) (uint32, b
 	}
 	var ans uint32
 	for rem := mask; rem != 0; {
-		b := trailingZeros64(rem)
+		b := bits.TrailingZeros64(rem)
 		if bitMin[b] == infRank {
 			return 0, false
 		}
@@ -2284,34 +2768,7 @@ func (e *Engine) latTransferMinRank(lat LatID, anchor RawID, transfer func(uint6
 }
 
 func trailingZeros64(x uint64) int {
-	if x == 0 {
-		return 64
-	}
-	n := 0
-	if (x & 0xFFFFFFFF) == 0 {
-		n += 32
-		x >>= 32
-	}
-	if (x & 0xFFFF) == 0 {
-		n += 16
-		x >>= 16
-	}
-	if (x & 0xFF) == 0 {
-		n += 8
-		x >>= 8
-	}
-	if (x & 0xF) == 0 {
-		n += 4
-		x >>= 4
-	}
-	if (x & 0x3) == 0 {
-		n += 2
-		x >>= 2
-	}
-	if (x & 0x1) == 0 {
-		n++
-	}
-	return n
+	return bits.TrailingZeros64(x)
 }
 
 // =========================================================================
@@ -2401,14 +2858,12 @@ func (e *Engine) runPhase1(
 						if cid == InvalidClass || (idx == 1 && cid == cids[0]) {
 							continue
 						}
-						if ws := e.latWatchers[ld.lat][cid]; len(ws) > 0 {
-							for did := range ws {
-								if e.derivs[did].alive {
-									dr := maxU32(r, e.derivs[did].rank)
-									rq.bucket(dr).checkDerivs = append(rq.bucket(dr).checkDerivs, did)
-								}
+						e.forEachLatWatcher(ld.lat, cid, func(did DerivID) {
+							if e.derivs[did].alive {
+								dr := maxU32(r, e.derivs[did].rank)
+								rq.bucket(dr).checkDerivs = append(rq.bucket(dr).checkDerivs, did)
 							}
-						}
+						})
 					}
 				}
 			}
@@ -2447,12 +2902,14 @@ func (e *Engine) runPhase1(
 				progressed = true
 				for _, fk := range fs {
 					pfk := packFactKey(fk)
-					if _, active := e.factRank[pfk]; !active {
+					meta, active := e.factMeta[pfk]
+					if !active {
 						continue
 					}
 					newRank := e.computeMinFactRank(fk)
 					if newRank <= r {
-						e.factRank[pfk] = newRank
+						meta.rank = newRank
+						e.factMeta[pfk] = meta
 						continue
 					}
 					affected++
@@ -2467,7 +2924,8 @@ func (e *Engine) runPhase1(
 					if newRank == infRank {
 						e.removeActiveFact(fk, true)
 					} else {
-						e.factRank[pfk] = newRank
+						meta.rank = newRank
+						e.factMeta[pfk] = meta
 						*rescuedFactCandidates = append(*rescuedFactCandidates, fk)
 					}
 				}
@@ -2591,8 +3049,8 @@ func (e *Engine) derivValidAtRank(d *derivRec, maxPremRank uint32) bool {
 		}
 	}
 	for _, fk := range e.derivFacts(d) {
-		fr, ok := e.factRank[packFactKey(fk)]
-		if !ok || fr > maxPremRank {
+		meta, ok := e.factMeta[packFactKey(fk)]
+		if !ok || meta.rank > maxPremRank {
 			return false
 		}
 	}
@@ -2651,8 +3109,8 @@ func (e *Engine) tryRepairSingleWitnessBF(did DerivID, maxPremRank uint32) bool 
 		if cand == oldFK {
 			continue
 		}
-		fr, active := e.factRank[packFactKey(cand)]
-		if !active || fr > maxPremRank {
+		cmeta, active := e.factMeta[packFactKey(cand)]
+		if !active || cmeta.rank > maxPremRank {
 			continue
 		}
 		// Ensure every arg of cand connects to oldFK's corresponding arg at rank <= maxPremRank,
@@ -2733,10 +3191,7 @@ func (e *Engine) retractDeriv(did DerivID, curRank uint32, rq *rankQueue) {
 		}
 	}
 	for _, fk := range e.derivFacts(d) {
-		pfk := packFactKey(fk)
-		if _, active := e.factRank[pfk]; active {
-			e.deltaFacts[pfk] = struct{}{}
-		}
+		e.markDeltaFact(fk)
 	}
 	for _, t := range e.derivTerms(d) {
 		if e.IsActiveTerm(t) {
@@ -2834,10 +3289,12 @@ func (e *Engine) killTermInPhase1(
 		}
 	}
 	// Remove from op/class term indices.
-	if m := e.activeTermByOp[tk.Op]; m != nil {
-		delete(m, t)
+	if e.hasTermRule {
+		if m := e.activeTermByOp[tk.Op]; m != nil {
+			delete(m, t)
+		}
+		e.wcoj.invalidateOp(tk.Op)
 	}
-	e.wcoj.invalidateOp(tk.Op)
 	if e.termOpClass[t] != InvalidClass {
 		e.removeTermOpClass(t)
 	}
@@ -2891,7 +3348,7 @@ func (e *Engine) killTermInPhase1(
 	// Queue any remaining active facts using t!
 	for idx := e.vFactHead[t]; idx != 0; idx = e.vFactPool[idx].next {
 		fk := e.vFactPool[idx].fk
-		fr := e.factRank[packFactKey(fk)]
+		fr := e.factMeta[packFactKey(fk)].rank
 		rq.bucket(maxU32(r, fr)).deadFacts = append(rq.bucket(maxU32(r, fr)).deadFacts, fk)
 	}
 
@@ -2916,14 +3373,12 @@ func (e *Engine) killTermInPhase1(
 			if vd.valLat[lat] != 0 {
 				e.forest.setVertexLat(t, lat, 0)
 				if cid != InvalidClass {
-					if ws := e.latWatchers[lat][cid]; len(ws) > 0 {
-						for did := range ws {
-							if e.derivs[did].alive {
-								dr := maxU32(r, e.derivs[did].rank)
-								rq.bucket(dr).checkDerivs = append(rq.bucket(dr).checkDerivs, did)
-							}
+					e.forEachLatWatcher(lat, cid, func(did DerivID) {
+						if e.derivs[did].alive {
+							dr := maxU32(r, e.derivs[did].rank)
+							rq.bucket(dr).checkDerivs = append(rq.bucket(dr).checkDerivs, did)
 						}
-					}
+					})
 				}
 			}
 		}
@@ -2972,72 +3427,33 @@ func (e *Engine) handleSplitInPhase1(
 	postSmallLat := e.forest.classLattices(cSmall)
 
 	for lat := LatID(0); lat < MaxLattices; lat++ {
-		if ws := e.latWatchers[lat][cLarge]; len(ws) > 0 {
-			var toMove []DerivID
-			for did := range ws {
-				if !e.derivs[did].alive {
-					delete(ws, did)
-					continue
-				}
-				d := &e.derivs[did]
-				inSmall := false
-				inLarge := false
-				for _, gw := range e.derivLatGuards(d) {
-					if gw.lat != lat {
-						continue
-					}
-					fc := e.forest.find(gw.anchor)
-					if fc == cSmall {
-						inSmall = true
-					} else if fc == cLarge {
-						inLarge = true
-					}
-				}
-				if inSmall && !inLarge {
-					toMove = append(toMove, did)
-				} else if inSmall && inLarge {
-					if e.latWatchers[lat][cSmall] == nil {
-						e.latWatchers[lat][cSmall] = e.allocDerivSet()
-					}
-					e.latWatchers[lat][cSmall][did] = struct{}{}
-				}
-			}
-			for _, did := range toMove {
-				delete(ws, did)
-				if e.latWatchers[lat][cSmall] == nil {
-					e.latWatchers[lat][cSmall] = e.allocDerivSet()
-				}
-				e.latWatchers[lat][cSmall][did] = struct{}{}
-			}
-			if len(ws) == 0 {
-				delete(e.latWatchers[lat], cLarge)
-				e.freeDerivSet(ws)
-			}
-		}
+		e.splitLatWatchers(lat, cLarge, cSmall)
 
 		// Queue watchers on cLarge whenever lattice shrank OR cSmall carried away ANY bit for lat
 		// (a higher-rank derived edge or derived lattice bit on cLarge could shadow the departed bit!).
 		if (postLargeLat[lat] != cutRes.preSplitLat[lat]) || (postSmallLat[lat] != 0) {
-			for did := range e.latWatchers[lat][cLarge] {
+			e.forEachLatWatcher(lat, cLarge, func(did DerivID) {
 				if e.derivs[did].alive && e.derivs[did].rank > edgeRank {
 					dr := maxU32(r, e.derivs[did].rank)
 					rq.bucket(dr).checkDerivs = append(rq.bucket(dr).checkDerivs, did)
 				}
-			}
+			})
 		}
 		if (postSmallLat[lat] != cutRes.preSplitLat[lat]) || (postLargeLat[lat] != 0) {
-			for did := range e.latWatchers[lat][cSmall] {
+			e.forEachLatWatcher(lat, cSmall, func(did DerivID) {
 				if e.derivs[did].alive && e.derivs[did].rank > edgeRank {
 					dr := maxU32(r, e.derivs[did].rank)
 					rq.bucket(dr).checkDerivs = append(rq.bucket(dr).checkDerivs, did)
 				}
-			}
+			})
 		}
 	}
 
 	// Both cLarge and cSmall enter Phase-3 deltaClasses (fixes split lattice-only rule re-anchoring!).
-	e.deltaClasses[cLarge] = struct{}{}
-	e.deltaClasses[cSmall] = struct{}{}
+	if e.watchedLatMask != 0 {
+		e.deltaClasses[cLarge] = struct{}{}
+		e.deltaClasses[cSmall] = struct{}{}
+	}
 
 	// 2. Update termsByOpClass for smallMembers and collect dirty parent terms + concrete derivations + facts.
 	pStamp := e.nextScratchStamp()
@@ -3133,10 +3549,10 @@ func (e *Engine) handleSplitInPhase1(
 				continue
 			}
 			e.moveFactCanonKey(fk, oldCK, newCK)
-			e.deltaFacts[packFactKey(fk)] = struct{}{}
+			e.markDeltaFact(fk)
 			// CE-13: If oldCK still holds a surviving concrete fact in cLarge, seed one witness into Phase 3!
 			if rem := e.quotIndex[fk.Rel][oldCK]; rem.count > 0 {
-				e.deltaFacts[packFactKey(e.quotFactPool[rem.head].fk)] = struct{}{}
+				e.markDeltaFact(e.quotFactPool[rem.head].fk)
 			}
 		}
 		if len(dirtyFacts) > 256 {
@@ -3174,7 +3590,7 @@ func (e *Engine) runPhase2A(
 	if len(pendingRehash) > 0 {
 		rehashList := e.dirtyParentsBuf[:0]
 		for t := range pendingRehash {
-			if e.IsActiveTerm(t) && !e.buckets.nodes[t].inBucket {
+			if e.IsActiveTerm(t) && (int(t) >= len(e.buckets.nodes) || !e.buckets.nodes[t].inBucket) {
 				rehashList = append(rehashList, t)
 			}
 		}
@@ -3243,9 +3659,9 @@ func (e *Engine) runPhase2A(
 	// 4. Count and seed facts that survived Phase 1 at a higher independent rank!
 	for _, fk := range rescuedFactCandidates {
 		pfk := packFactKey(fk)
-		if _, active := e.factRank[pfk]; active {
+		if _, active := e.factMeta[pfk]; active {
 			e.stats.Phase2FactRescues++
-			e.deltaFacts[pfk] = struct{}{}
+			e.markDeltaFact(fk)
 		}
 	}
 }
@@ -3257,8 +3673,52 @@ func (e *Engine) runPhase2B(
 	addedLats []LatticeContrib,
 	addedAttrs []NodeAttr,
 ) {
+	// Bulk pre-sizing hints on empty/cold tables to avoid repeated map/pool doublings.
+	if e.liveTermCount == 0 && len(addedTerms) >= 64 {
+		nT := len(addedTerms)
+		e.forest.reserveTierS(nT)
+		if e.hasTermRule {
+			if len(e.termsByOpClass) == 0 {
+				e.termsByOpClass = make(map[uint64]opClassBucket, nT)
+			}
+			if cap(e.deltaTermList) < nT {
+				e.deltaTermList = make([]RawID, 0, nT)
+			}
+			if len(e.activeTermByOp) == 0 {
+				firstOp := e.terms[addedTerms[0]].Op
+				e.activeTermByOp[firstOp] = make(map[RawID]struct{}, nT)
+			}
+		}
+	}
+	if len(e.baseUnionEdge) == 0 && len(addedUnions) >= 32 {
+		nU := len(addedUnions)
+		e.baseUnionEdge = make(map[UnionPair]EdgeID, nU)
+		if cap(e.forest.edges) < nU {
+			e.forest.edges = reserveSliceCap(e.forest.edges, nU)
+		}
+		if cap(e.pendingUnions) < nU {
+			e.pendingUnions = make([]EdgeID, 0, nU)
+		}
+		e.forest.reserveAdjSlab(nU * 4)
+	}
+	if len(e.factMeta) == 0 && len(addedFacts) >= 32 {
+		nF := len(addedFacts)
+		e.factMeta = make(map[packedFactKey]factMeta, nF)
+		e.deltaFactList = reserveSliceCap(e.deltaFactList, nF)
+		if len(e.quotByCol) == 0 {
+			e.quotByCol = make(map[uint64]colListHead, nF)
+		}
+		e.quotFactPool = reserveSliceCap(e.quotFactPool, nF+1)
+		e.quotColPool = reserveSliceCap(e.quotColPool, nF*2+1)
+		e.vFactPool = reserveSliceCap(e.vFactPool, nF*2+1)
+		firstRel := addedFacts[0].Rel
+		if e.quotIndex[firstRel] == nil {
+			e.quotIndex[firstRel] = make(map[canonFactKey]quotBucket, nF)
+		}
+	}
+
 	// 1. Activate newly added base terms (at rank 0) in structural depth order (children before parents!).
-	if len(addedTerms) > 1 {
+	if e.hasCompositeTerms && len(addedTerms) > 1 {
 		slices.SortFunc(addedTerms, func(a, b RawID) int {
 			da, db := e.termDepth[a], e.termDepth[b]
 			if da < db {
@@ -3289,14 +3749,20 @@ func (e *Engine) runPhase2B(
 
 	// 3. Insert base lattice contributions (rank 0).
 	for _, lc := range addedLats {
-		e.incBaseLatContrib(lc)
-		e.syncVertexLatToForest(lc.Target, lc.Lat)
-		if c := e.Find(lc.Target); c != InvalidClass {
-			e.deltaClasses[c] = struct{}{}
+		baseBits := e.incBaseLatContrib(lc)
+		if e.IsActiveTerm(lc.Target) {
+			e.forest.setVertexLat(lc.Target, lc.Lat, baseBits|e.derivedLatBits(lc.Target, lc.Lat))
+		}
+		if (e.watchedLatMask & (1 << lc.Lat)) != 0 {
+			if c := e.Find(lc.Target); c != InvalidClass {
+				e.deltaClasses[c] = struct{}{}
+			}
 		}
 	}
 
-	// 4. Insert base union edges (rank 0).
+	// 4. Insert base union edges (rank 0) and drain base/congruence merges BEFORE activating
+	// newly added facts so addedFacts canonicalize directly into their post-merge e-classes
+	// without redundant quotIndex/quotByCol delete+reinsert churn.
 	for _, u := range addedUnions {
 		if !e.IsActiveTerm(u.A) || !e.IsActiveTerm(u.B) || u.A == u.B {
 			continue
@@ -3307,6 +3773,9 @@ func (e *Engine) runPhase2B(
 		eid := e.allocBaseEdge(u.A, u.B)
 		e.baseUnionEdge[u] = eid
 		e.pendingUnions = append(e.pendingUnions, eid)
+	}
+	if len(e.pendingUnions) > 0 && len(addedFacts) > 0 {
+		e.drainPendingUnions()
 	}
 
 	// 5. Insert base facts (rank 0).
@@ -3332,17 +3801,21 @@ func (e *Engine) activateTerm(t RawID, rank uint32) {
 		e.notifyExtractorsTermActivate(t, cid)
 	}
 
-	if e.activeTermByOp[tk.Op] == nil {
-		e.activeTermByOp[tk.Op] = make(map[RawID]struct{})
+	if e.hasTermRule {
+		if e.activeTermByOp[tk.Op] == nil {
+			e.activeTermByOp[tk.Op] = make(map[RawID]struct{})
+		}
+		e.activeTermByOp[tk.Op][t] = struct{}{}
 	}
-	e.activeTermByOp[tk.Op][t] = struct{}{}
 	e.setTermOpClass(t, cid)
 
 	// Sync any base lattice values already present on t.
 	for lat := LatID(0); lat < MaxLattices; lat++ {
 		if bits := e.baseLatBits(t, lat); bits != 0 {
 			e.forest.setVertexLat(t, lat, bits)
-			e.deltaClasses[cid] = struct{}{}
+			if (e.watchedLatMask & (1 << lat)) != 0 {
+				e.deltaClasses[cid] = struct{}{}
+			}
 		}
 	}
 
@@ -3366,6 +3839,9 @@ func (e *Engine) activateTerm(t RawID, rank uint32) {
 }
 
 func (e *Engine) markDeltaTerm(t RawID) {
+	if !e.hasTermRule {
+		return
+	}
 	if int(t) >= len(e.deltaTermMark) {
 		e.deltaTermMark = growSlice(e.deltaTermMark, int(t)+1)
 	}
@@ -3385,9 +3861,21 @@ func appendUniqueRaw(dst []RawID, v RawID) []RawID {
 	return append(dst, v)
 }
 
-func (e *Engine) setTermOpClass(t RawID, cid ClassID) {
+func (e *Engine) linkTermOpClassBucket(t RawID, cid ClassID) {
+	if int(t) >= len(e.opClassPrev) {
+		need := len(e.termActive)
+		if int(t)+1 > need {
+			need = int(t) + 1
+		}
+		oldPrev := len(e.opClassPrev)
+		e.opClassPrev = growSlice(e.opClassPrev, need)
+		e.opClassNext = growSlice(e.opClassNext, need)
+		for i := oldPrev; i < need; i++ {
+			e.opClassPrev[i] = InvalidRaw
+			e.opClassNext[i] = InvalidRaw
+		}
+	}
 	op := e.terms[t].Op
-	e.termOpClass[t] = cid
 	k := packOpClassKey(op, cid)
 	b, ok := e.termsByOpClass[k]
 	if !ok {
@@ -3408,9 +3896,21 @@ func (e *Engine) setTermOpClass(t RawID, cid ClassID) {
 	e.wcojOnAddTerm(t)
 }
 
+func (e *Engine) setTermOpClass(t RawID, cid ClassID) {
+	e.termOpClass[t] = cid
+	if !e.hasTermRule {
+		return
+	}
+	e.linkTermOpClassBucket(t, cid)
+}
+
 func (e *Engine) removeTermOpClass(t RawID) {
 	oldC := e.termOpClass[t]
 	if oldC == InvalidClass {
+		return
+	}
+	e.termOpClass[t] = InvalidClass
+	if !e.hasTermRule {
 		return
 	}
 	op := e.terms[t].Op
@@ -3435,10 +3935,13 @@ func (e *Engine) removeTermOpClass(t RawID) {
 	}
 	e.opClassPrev[t] = InvalidRaw
 	e.opClassNext[t] = InvalidRaw
-	e.termOpClass[t] = InvalidClass
 }
 
 func (e *Engine) moveTermOpClass(t RawID, newC ClassID) {
+	if !e.hasTermRule {
+		e.termOpClass[t] = newC
+		return
+	}
 	if oldC := e.termOpClass[t]; oldC != InvalidClass {
 		if oldC == newC {
 			return
@@ -3486,11 +3989,23 @@ func (e *Engine) removeVertexFactUse(v RawID, idx uint32) {
 	e.vFactFree = idx
 }
 
+func (e *Engine) markDeltaFact(fk FactKey) {
+	pfk := packFactKey(fk)
+	meta, ok := e.factMeta[pfk]
+	if !ok || meta.deltaStamp == e.deltaFactStamp {
+		return
+	}
+	meta.deltaStamp = e.deltaFactStamp
+	e.factMeta[pfk] = meta
+	e.deltaFactList = append(e.deltaFactList, fk)
+}
+
 func (e *Engine) activateFact(fk FactKey, rank uint32) bool {
 	pfk := packFactKey(fk)
-	if oldR, exists := e.factRank[pfk]; exists {
-		if rank < oldR {
-			e.factRank[pfk] = rank
+	if oldMeta, exists := e.factMeta[pfk]; exists {
+		if rank < oldMeta.rank {
+			oldMeta.rank = rank
+			e.factMeta[pfk] = oldMeta
 		}
 		return false
 	}
@@ -3498,8 +4013,7 @@ func (e *Engine) activateFact(fk FactKey, rank uint32) bool {
 	if !ok {
 		return false
 	}
-	e.factRank[pfk] = rank
-	meta := factMeta{canon: ck}
+	meta := factMeta{canon: ck, rank: rank, deltaStamp: e.deltaFactStamp}
 	for i := uint8(0); i < fk.Arity; i++ {
 		v := fk.Args[i]
 		dup := false
@@ -3513,11 +4027,13 @@ func (e *Engine) activateFact(fk FactKey, rank uint32) bool {
 			continue
 		}
 		meta.vNodes[i] = e.addVertexFactUse(v, fk)
-		e.syncVertexActiveUse(v)
+		if e.vFactCount[v] == 1 {
+			e.syncVertexActiveUse(v)
+		}
 	}
 	meta.quotNode = e.insertFactQuotIndex(fk, ck)
 	e.factMeta[pfk] = meta
-	e.deltaFacts[pfk] = struct{}{}
+	e.deltaFactList = append(e.deltaFactList, fk)
 	return true
 }
 
@@ -3527,19 +4043,20 @@ func (e *Engine) removeActiveFact(fk FactKey, seedSurvivor bool) {
 	if !exists {
 		return
 	}
-	delete(e.factRank, pfk)
 	delete(e.factMeta, pfk)
 	e.removeFactQuotIndex(fk, meta.canon, meta.quotNode)
 	for i := uint8(0); i < fk.Arity; i++ {
 		if meta.vNodes[i] != 0 {
 			v := fk.Args[i]
 			e.removeVertexFactUse(v, meta.vNodes[i])
-			e.syncVertexActiveUse(v)
+			if e.vFactCount[v] == 0 {
+				e.syncVertexActiveUse(v)
+			}
 		}
 	}
 	if seedSurvivor {
 		if rem := e.quotIndex[fk.Rel][meta.canon]; rem.count > 0 {
-			e.deltaFacts[packFactKey(e.quotFactPool[rem.head].fk)] = struct{}{}
+			e.markDeltaFact(e.quotFactPool[rem.head].fk)
 		}
 	}
 }
@@ -3705,74 +4222,87 @@ func (e *Engine) moveFactCanonKey(fk FactKey, oldCK, newCK canonFactKey) {
 // =========================================================================
 
 func (e *Engine) seedAllToDelta() {
-	for id, active := range e.termActive {
-		if active {
-			e.markDeltaTerm(RawID(id))
+	if e.hasTermRule {
+		for id, active := range e.termActive {
+			if active {
+				e.markDeltaTerm(RawID(id))
+			}
 		}
 	}
-	for pfk := range e.factRank {
-		e.deltaFacts[pfk] = struct{}{}
+	for pfk := range e.factMeta {
+		e.markDeltaFact(pfk.unpack())
 	}
-	for cid := range e.forest.tierS {
-		e.deltaClasses[cid] = struct{}{}
+	if e.watchedLatMask != 0 {
+		for cid := range e.forest.tierS {
+			e.deltaClasses[cid] = struct{}{}
+		}
+		for cid := range e.forest.tierL {
+			e.deltaClasses[cid] = struct{}{}
+		}
 	}
-	for cid := range e.forest.tierL {
-		e.deltaClasses[cid] = struct{}{}
+}
+
+func (e *Engine) drainPendingUnions() {
+	for len(e.pendingUnions) > 0 {
+		queue := e.pendingUnions
+		e.pendingUnions = nil
+		for _, eid := range queue {
+			er := &e.forest.edges[eid]
+			if !er.alive || er.inTree || er.suspended {
+				continue
+			}
+			if !e.IsActiveTerm(er.u) || !e.IsActiveTerm(er.v) || er.u == er.v {
+				er.alive = false
+				continue
+			}
+			// Recompute exact congruence rank on current MSF right before adding!
+			if er.kind == edgeCong {
+				cr, ok := e.congRank(er.u, er.v)
+				if !ok {
+					er.alive = false
+					e.buckets.clearLinkEdge(er.u, er.v, eid)
+					continue
+				}
+				er.rank = cr
+			}
+			res := e.forest.addEdge(eid)
+			if res.merged {
+				e.handleMergeInPhase3(res)
+			}
+		}
 	}
 }
 
 func (e *Engine) saturatePhase3() {
 	e.wcoj.bumpGlobal()
-	for len(e.pendingUnions) > 0 || len(e.deltaFacts) > 0 || len(e.deltaTermList) > 0 || len(e.deltaClasses) > 0 || len(e.deltaAttrs) > 0 {
+	for len(e.pendingUnions) > 0 || len(e.deltaFactList) > 0 || len(e.deltaTermList) > 0 || len(e.deltaClasses) > 0 || len(e.deltaAttrs) > 0 {
 		// 1. Drain all pending unions & congruence merges to congruence closure first!
-		for len(e.pendingUnions) > 0 {
-			queue := e.pendingUnions
-			e.pendingUnions = nil
-			for _, eid := range queue {
-				er := &e.forest.edges[eid]
-				if !er.alive || er.inTree || er.suspended {
-					continue
-				}
-				if !e.IsActiveTerm(er.u) || !e.IsActiveTerm(er.v) || er.u == er.v {
-					er.alive = false
-					continue
-				}
-				// Recompute exact congruence rank on current MSF right before adding!
-				if er.kind == edgeCong {
-					cr, ok := e.congRank(er.u, er.v)
-					if !ok {
-						er.alive = false
-						e.buckets.clearLinkEdge(er.u, er.v, eid)
-						continue
-					}
-					er.rank = cr
-				}
-				res := e.forest.addEdge(eid)
-				if res.merged {
-					e.handleMergeInPhase3(res)
-				}
-			}
+		if len(e.pendingUnions) > 0 {
+			e.drainPendingUnions()
 		}
 
 		// 2. Drain delta sets into reusable per-Engine buckets so incremental iterations allocate
 		// zero maps and each rule/atom iterates only matching relation/op/attr slices.
-		if len(e.deltaFacts) == 0 && len(e.deltaTermList) == 0 && len(e.deltaClasses) == 0 && len(e.deltaAttrs) == 0 {
+		if len(e.deltaFactList) == 0 && len(e.deltaTermList) == 0 && len(e.deltaClasses) == 0 && len(e.deltaAttrs) == 0 {
 			break
 		}
 		delta := &e.deltaScratch
 		delta.reset()
-		if len(e.deltaFacts) > 0 {
+		if len(e.deltaFactList) > 0 {
 			if delta.factsByRel == nil {
 				delta.factsByRel = make(map[RelID][]FactKey, 8)
 			}
-			for pfk := range e.deltaFacts {
-				fk := pfk.unpack()
+			for _, fk := range e.deltaFactList {
 				delta.factsByRel[fk.Rel] = append(delta.factsByRel[fk.Rel], fk)
 			}
-			if len(e.deltaFacts) > 4096 {
-				e.deltaFacts = make(map[packedFactKey]struct{})
-			} else {
-				clear(e.deltaFacts)
+			e.deltaFactList = e.deltaFactList[:0]
+			e.deltaFactStamp++
+			if e.deltaFactStamp == 0 {
+				for pfk, meta := range e.factMeta {
+					meta.deltaStamp = 0
+					e.factMeta[pfk] = meta
+				}
+				e.deltaFactStamp = 1
 			}
 		}
 		if len(e.deltaTermList) > 0 {
@@ -3832,29 +4362,23 @@ func (e *Engine) handleMergeInPhase3(res addEdgeResult) {
 
 	// Merge latWatchers from dropC -> keptC.
 	for lat := LatID(0); lat < MaxLattices; lat++ {
-		if ws := e.latWatchers[lat][dropC]; len(ws) > 0 {
-			if e.latWatchers[lat][keptC] == nil {
-				e.latWatchers[lat][keptC] = ws
-				delete(e.latWatchers[lat], dropC)
-			} else {
-				for did := range ws {
-					e.latWatchers[lat][keptC][did] = struct{}{}
+		e.mergeLatWatchers(lat, dropC, keptC)
+	}
+
+	// Mark keptC in deltaClasses only when a registered rule listens to a lattice that is non-zero (or zero-matching).
+	if e.watchedLatMask != 0 {
+		if e.hasZeroLatRule {
+			e.deltaClasses[keptC] = struct{}{}
+		} else {
+			postLat := e.forest.classLattices(keptC)
+			for lat := LatID(0); lat < MaxLattices; lat++ {
+				if (e.watchedLatMask&(1<<lat)) != 0 && postLat[lat] != 0 {
+					e.deltaClasses[keptC] = struct{}{}
+					break
 				}
-				delete(e.latWatchers[lat], dropC)
-				e.freeDerivSet(ws)
 			}
 		}
 	}
-
-	// If lattice grew relative to either side (or either side had watchers), mark keptC in deltaClasses.
-	postLat := e.forest.classLattices(keptC)
-	for lat := LatID(0); lat < MaxLattices; lat++ {
-		if postLat[lat] != res.preKeptLat[lat] || postLat[lat] != res.preDroppedLat[lat] {
-			e.deltaClasses[keptC] = struct{}{}
-			break
-		}
-	}
-	e.deltaClasses[keptC] = struct{}{}
 
 	// Collect dirty parent composite terms & dirty facts strictly from smallMembers (moved from dropC -> keptC)!
 	pStamp := e.nextScratchStamp()
@@ -3900,7 +4424,7 @@ func (e *Engine) handleMergeInPhase3(res addEdgeResult) {
 		if !ok {
 			continue
 		}
-		if e.buckets.nodes[p].inBucket && e.buckets.nodes[p].sig == newSig {
+		if int(p) < len(e.buckets.nodes) && e.buckets.nodes[p].inBucket && e.buckets.nodes[p].sig == newSig {
 			continue
 		}
 		if ur, wasIn := e.buckets.unlink(p); wasIn {
@@ -3937,7 +4461,7 @@ func (e *Engine) handleMergeInPhase3(res addEdgeResult) {
 	}
 	e.dirtyParentsBuf = pList[:0]
 
-	// Re-key dirty facts from dropC -> keptC in quotIndex and seed into deltaFacts!
+	// Re-key dirty facts from dropC -> keptC in quotIndex and seed into deltaFactList!
 	if len(dirtyFacts) > 0 {
 		for fk := range dirtyFacts {
 			oldCK := e.factMeta[packFactKey(fk)].canon
@@ -3946,7 +4470,7 @@ func (e *Engine) handleMergeInPhase3(res addEdgeResult) {
 				continue
 			}
 			e.moveFactCanonKey(fk, oldCK, newCK)
-			e.deltaFacts[packFactKey(fk)] = struct{}{}
+			e.markDeltaFact(fk)
 		}
 		if len(dirtyFacts) > 256 {
 			e.dirtyFactsScratch = nil
@@ -4077,7 +4601,7 @@ func (e *Engine) fireRuleSemiNaive(rIdx int, delta *semiNaiveDelta) {
 					gateFacts = append(gateFacts, bestFK)
 					for _, fk := range delta.factsByRel[atom.Rel] {
 						if fk.Arity == atom.Arity && fk.Tag == atom.Tag {
-							if _, active := e.factRank[packFactKey(fk)]; active {
+							if _, active := e.factMeta[packFactKey(fk)]; active {
 								gateAnchorMask |= 1 << uint(i)
 								if b.count == 1 && fk == bestFK {
 									gateInDelta = true
@@ -4128,7 +4652,7 @@ func (e *Engine) fireRuleSemiNaive(rIdx int, delta *semiNaiveDelta) {
 				if atom.MatchTag && fk.Tag != atom.Tag {
 					continue
 				}
-				if _, active := e.factRank[packFactKey(fk)]; !active {
+				if _, active := e.factMeta[packFactKey(fk)]; !active {
 					continue
 				}
 				ms.reset()
@@ -4795,11 +5319,11 @@ func (e *Engine) computePremiseRankFromMatch(ms *matchState) (uint32, bool) {
 		prem = maxU32(prem, e.termRank[t])
 	}
 	for _, fk := range ms.facts {
-		fr, ok := e.factRank[packFactKey(fk)]
-		if !ok || fr == infRank {
+		meta, ok := e.factMeta[packFactKey(fk)]
+		if !ok || meta.rank == infRank {
 			return 0, false
 		}
-		prem = maxU32(prem, fr)
+		prem = maxU32(prem, meta.rank)
 	}
 	for _, ep := range ms.eqPairs {
 		br, ok := e.forest.bottleneckRank(ep.A, ep.B)
@@ -4827,11 +5351,11 @@ func (e *Engine) computeDerivPremiseRank(d *derivRec) (uint32, bool) {
 		prem = maxU32(prem, e.termRank[t])
 	}
 	for _, fk := range e.derivFacts(d) {
-		fr, ok := e.factRank[packFactKey(fk)]
-		if !ok || fr == infRank {
+		meta, ok := e.factMeta[packFactKey(fk)]
+		if !ok || meta.rank == infRank {
 			return 0, false
 		}
-		prem = maxU32(prem, fr)
+		prem = maxU32(prem, meta.rank)
 	}
 	for _, a := range e.derivAttrs(d) {
 		if !e.hasActiveAttr(a) {
@@ -4865,11 +5389,30 @@ func (e *Engine) computeDerivPremiseRank(d *derivRec) (uint32, bool) {
 }
 
 func (e *Engine) executeRuleActions(rIdx int, ms *matchState) {
+	r := &e.rules[rIdx]
+	var dedupBuf [256]byte
+	// Fast path for single-action constant-bits ActionLat under SingleWitnessBF:
+	// if an alive rank-1 derivation already exists for this head, no new match can lower its rank (< 1).
+	if len(r.Actions) == 1 && e.cfg.SingleWitnessBF {
+		act := r.Actions[0]
+		if act.Kind == ActionLat && act.LatTransfer == nil && act.Lat < MaxLattices && act.Bits != 0 {
+			v0 := act.Vars[0]
+			if (ms.bound & (1 << v0)) != 0 {
+				target := ms.vars[v0]
+				if e.IsActiveTerm(target) {
+					kb := e.appendDerivDedupKey(dedupBuf[:0], rIdx, 0, ActionLat, target, RawID(act.Lat), FactKey{}, act.Bits, 0, ms)
+					kh := hashDedupBytes(kb)
+					if existing, dup := e.findDerivDedup(kh, kb); dup && e.derivs[existing].rank <= 1 {
+						return
+					}
+				}
+			}
+		}
+	}
 	basePrem, ok := e.computePremiseRankFromMatch(ms)
 	if !ok {
 		return
 	}
-	r := &e.rules[rIdx]
 	localVars := ms.vars
 	localBound := ms.bound
 	var extraTermsBuf [16]RawID
@@ -4877,7 +5420,6 @@ func (e *Engine) executeRuleActions(rIdx int, ms *matchState) {
 	var dTermsBuf [20]RawID
 	var guardsBuf [8]latGuardWitness
 	curPrem := basePrem
-	var dedupBuf [256]byte
 
 	for aIdx, act := range r.Actions {
 		switch act.Kind {
@@ -5030,8 +5572,9 @@ func (e *Engine) executeRuleActions(rIdx int, ms *matchState) {
 					}
 					e.updateDerivWitness(existing, derivRank, dTerms, ms.facts, ms.eqPairs, ms.attrs, ms.latGuards)
 					pfk := packFactKey(fk)
-					if fr, ok := e.factRank[pfk]; ok && derivRank < fr {
-						e.factRank[pfk] = derivRank
+					if meta, ok := e.factMeta[pfk]; ok && derivRank < meta.rank {
+						meta.rank = derivRank
+						e.factMeta[pfk] = meta
 					}
 				}
 				continue
@@ -5094,7 +5637,7 @@ func (e *Engine) executeRuleActions(rIdx int, ms *matchState) {
 						lat:        act.SrcLat,
 						anchor:     srcV,
 						isTransfer: true,
-						actionIdx:  aIdx,
+						actionIdx:  uint16(aIdx),
 					}
 				}
 			}
@@ -5372,7 +5915,7 @@ func (e *Engine) growDerivDedup() {
 
 func (e *Engine) insertDerivDedup(did DerivID, h uint64, kb []byte) {
 	if len(e.derivDedupBuckets) == 0 {
-		e.derivDedupBuckets = make([]uint32, 64)
+		e.derivDedupBuckets = make([]uint32, 256)
 	} else if e.derivDedupCount*2 >= len(e.derivDedupBuckets) {
 		e.growDerivDedup()
 	}
@@ -5494,6 +6037,47 @@ func (e *Engine) allocDerivWithWitness(
 	attrs []NodeAttr,
 	latGuards []latGuardWitness,
 ) DerivID {
+	if len(e.derivs) == 0 && cap(e.derivs) < 256 {
+		initCap := 256
+		if nF := len(e.factMeta); nF > initCap {
+			initCap = nF
+			if initCap > 4096 {
+				initCap = 4096
+			}
+		}
+		e.derivs = make([]derivRec, 0, initCap)
+		if cap(e.derivTermPool) < initCap {
+			e.derivTermPool = make([]RawID, 0, initCap)
+		}
+		if cap(e.derivFactPool) < initCap {
+			e.derivFactPool = make([]FactKey, 0, initCap)
+		}
+		if cap(e.derivEqPool) < initCap/2 {
+			e.derivEqPool = make([]UnionPair, 0, initCap/2)
+		}
+		if cap(e.derivLatPool) < initCap {
+			e.derivLatPool = make([]latGuardWitness, 0, initCap)
+		}
+		if cap(e.derivKeyPool) < initCap*22 {
+			e.derivKeyPool = make([]byte, 0, initCap*22)
+		}
+		if cap(e.termUsePool) < initCap*2+1 {
+			e.termUsePool = reserveSliceCap(e.termUsePool, initCap*2+1)
+		}
+		if cap(e.factUsePool) < initCap+1 {
+			e.factUsePool = reserveSliceCap(e.factUsePool, initCap+1)
+		}
+		if len(e.factUseHead) == 0 && initCap >= 256 {
+			e.factUseHead = make(map[packedFactKey]uint32, initCap)
+		}
+		if len(e.derivDedupBuckets) == 0 {
+			nb := 256
+			for nb < initCap*2 {
+				nb *= 2
+			}
+			e.derivDedupBuckets = make([]uint32, nb)
+		}
+	}
 	e.storeDerivWitness(&d, terms, facts, eqPairs, attrs, latGuards)
 	d.specEpoch = e.currentSpecEpoch
 	did := DerivID(len(e.derivs))
@@ -5653,6 +6237,252 @@ func (e *Engine) unindexFactUses(did DerivID) {
 	d.factUseHead = 0
 }
 
+func (e *Engine) addLatWatcher(lat LatID, cid ClassID, did DerivID) {
+	if len(e.latWatchSingle[lat]) == 0 && len(e.factMeta) >= 64 {
+		hint := len(e.factMeta) / 2
+		if hint < 64 {
+			hint = 64
+		}
+		if hint > 4096 {
+			hint = 4096
+		}
+		e.latWatchSingle[lat] = make(map[ClassID]latWatchSet, hint)
+	}
+	s := e.latWatchSingle[lat][cid]
+	if s.count <= 4 {
+		for i := uint32(0); i < s.count; i++ {
+			if s.dids[i] == did {
+				return
+			}
+		}
+		if s.count < 4 {
+			s.dids[s.count] = did
+			s.count++
+			e.latWatchSingle[lat][cid] = s
+			return
+		}
+		if e.latWatchOverflow[lat] == nil {
+			e.latWatchOverflow[lat] = make(map[ClassID]map[DerivID]struct{})
+		}
+		m := e.allocDerivSet()
+		for i := uint32(0); i < 4; i++ {
+			m[s.dids[i]] = struct{}{}
+		}
+		m[did] = struct{}{}
+		e.latWatchOverflow[lat][cid] = m
+		e.latWatchSingle[lat][cid] = latWatchSet{count: 5}
+		return
+	}
+	m := e.latWatchOverflow[lat][cid]
+	if _, exists := m[did]; !exists {
+		m[did] = struct{}{}
+		s.count = uint32(len(m))
+		e.latWatchSingle[lat][cid] = s
+	}
+}
+
+func (e *Engine) removeLatWatcher(lat LatID, cid ClassID, did DerivID) {
+	s := e.latWatchSingle[lat][cid]
+	if s.count == 0 {
+		return
+	}
+	if s.count <= 4 {
+		for i := uint32(0); i < s.count; i++ {
+			if s.dids[i] == did {
+				s.count--
+				s.dids[i] = s.dids[s.count]
+				s.dids[s.count] = 0
+				if s.count == 0 {
+					delete(e.latWatchSingle[lat], cid)
+				} else {
+					e.latWatchSingle[lat][cid] = s
+				}
+				return
+			}
+		}
+		return
+	}
+	m := e.latWatchOverflow[lat][cid]
+	if m == nil {
+		delete(e.latWatchSingle[lat], cid)
+		return
+	}
+	delete(m, did)
+	if len(m) <= 4 {
+		delete(e.latWatchOverflow[lat], cid)
+		if len(m) == 0 {
+			delete(e.latWatchSingle[lat], cid)
+			e.freeDerivSet(m)
+			return
+		}
+		var ns latWatchSet
+		for d := range m {
+			ns.dids[ns.count] = d
+			ns.count++
+		}
+		e.freeDerivSet(m)
+		e.latWatchSingle[lat][cid] = ns
+		return
+	}
+	s.count = uint32(len(m))
+	e.latWatchSingle[lat][cid] = s
+}
+
+func (e *Engine) forEachLatWatcher(lat LatID, cid ClassID, fn func(DerivID)) {
+	s := e.latWatchSingle[lat][cid]
+	if s.count == 0 {
+		return
+	}
+	if s.count <= 4 {
+		for i := uint32(0); i < s.count; i++ {
+			fn(s.dids[i])
+		}
+		return
+	}
+	for did := range e.latWatchOverflow[lat][cid] {
+		fn(did)
+	}
+}
+
+func (e *Engine) mergeLatWatchers(lat LatID, dropC, keptC ClassID) {
+	sd := e.latWatchSingle[lat][dropC]
+	if sd.count == 0 {
+		return
+	}
+	delete(e.latWatchSingle[lat], dropC)
+	if sd.count <= 4 {
+		for i := uint32(0); i < sd.count; i++ {
+			e.addLatWatcher(lat, keptC, sd.dids[i])
+		}
+		return
+	}
+	dm := e.latWatchOverflow[lat][dropC]
+	delete(e.latWatchOverflow[lat], dropC)
+	sk := e.latWatchSingle[lat][keptC]
+	if sk.count == 0 {
+		if e.latWatchOverflow[lat] == nil {
+			e.latWatchOverflow[lat] = make(map[ClassID]map[DerivID]struct{})
+		}
+		e.latWatchOverflow[lat][keptC] = dm
+		e.latWatchSingle[lat][keptC] = sd
+		return
+	}
+	if sk.count <= 4 {
+		for i := uint32(0); i < sk.count; i++ {
+			dm[sk.dids[i]] = struct{}{}
+		}
+		if e.latWatchOverflow[lat] == nil {
+			e.latWatchOverflow[lat] = make(map[ClassID]map[DerivID]struct{})
+		}
+		e.latWatchOverflow[lat][keptC] = dm
+		e.latWatchSingle[lat][keptC] = latWatchSet{count: uint32(len(dm))}
+		return
+	}
+	km := e.latWatchOverflow[lat][keptC]
+	for did := range dm {
+		km[did] = struct{}{}
+	}
+	e.freeDerivSet(dm)
+	e.latWatchSingle[lat][keptC] = latWatchSet{count: uint32(len(km))}
+}
+
+func (e *Engine) splitLatWatchers(lat LatID, cLarge, cSmall ClassID) {
+	s := e.latWatchSingle[lat][cLarge]
+	if s.count == 0 {
+		return
+	}
+	if s.count <= 4 {
+		var kept latWatchSet
+		for i := uint32(0); i < s.count; i++ {
+			did := s.dids[i]
+			if !e.derivs[did].alive {
+				continue
+			}
+			d := &e.derivs[did]
+			inSmall := false
+			inLarge := false
+			for _, gw := range e.derivLatGuards(d) {
+				if gw.lat != lat {
+					continue
+				}
+				fc := e.forest.find(gw.anchor)
+				if fc == cSmall {
+					inSmall = true
+				} else if fc == cLarge {
+					inLarge = true
+				}
+			}
+			if inSmall && !inLarge {
+				e.addLatWatcher(lat, cSmall, did)
+			} else {
+				if inSmall && inLarge {
+					e.addLatWatcher(lat, cSmall, did)
+				}
+				kept.dids[kept.count] = did
+				kept.count++
+			}
+		}
+		if kept.count == 0 {
+			delete(e.latWatchSingle[lat], cLarge)
+		} else {
+			e.latWatchSingle[lat][cLarge] = kept
+		}
+		return
+	}
+	ws := e.latWatchOverflow[lat][cLarge]
+	if ws == nil {
+		delete(e.latWatchSingle[lat], cLarge)
+		return
+	}
+	var toMove []DerivID
+	for did := range ws {
+		if !e.derivs[did].alive {
+			delete(ws, did)
+			continue
+		}
+		d := &e.derivs[did]
+		inSmall := false
+		inLarge := false
+		for _, gw := range e.derivLatGuards(d) {
+			if gw.lat != lat {
+				continue
+			}
+			fc := e.forest.find(gw.anchor)
+			if fc == cSmall {
+				inSmall = true
+			} else if fc == cLarge {
+				inLarge = true
+			}
+		}
+		if inSmall && !inLarge {
+			toMove = append(toMove, did)
+		} else if inSmall && inLarge {
+			e.addLatWatcher(lat, cSmall, did)
+		}
+	}
+	for _, did := range toMove {
+		delete(ws, did)
+		e.addLatWatcher(lat, cSmall, did)
+	}
+	if len(ws) <= 4 {
+		delete(e.latWatchOverflow[lat], cLarge)
+		if len(ws) == 0 {
+			delete(e.latWatchSingle[lat], cLarge)
+			e.freeDerivSet(ws)
+			return
+		}
+		var ns latWatchSet
+		for d := range ws {
+			ns.dids[ns.count] = d
+			ns.count++
+		}
+		e.freeDerivSet(ws)
+		e.latWatchSingle[lat][cLarge] = ns
+		return
+	}
+	e.latWatchSingle[lat][cLarge] = latWatchSet{count: uint32(len(ws))}
+}
+
 func (e *Engine) indexDeriv(did DerivID) {
 	d := &e.derivs[did]
 	stamp := e.nextTermUseStamp()
@@ -5696,10 +6526,7 @@ func (e *Engine) indexDeriv(did DerivID) {
 	for _, gw := range e.derivLatGuards(d) {
 		e.addTermUse(gw.anchor, did, stamp)
 		if cid := e.Find(gw.anchor); cid != InvalidClass {
-			if e.latWatchers[gw.lat][cid] == nil {
-				e.latWatchers[gw.lat][cid] = e.allocDerivSet()
-			}
-			e.latWatchers[gw.lat][cid][did] = struct{}{}
+			e.addLatWatcher(gw.lat, cid, did)
 		}
 	}
 }
@@ -5719,13 +6546,7 @@ func (e *Engine) unindexDeriv(did DerivID) {
 	}
 	for _, gw := range e.derivLatGuards(d) {
 		if cid := e.Find(gw.anchor); cid != InvalidClass {
-			if m := e.latWatchers[gw.lat][cid]; m != nil {
-				delete(m, did)
-				if len(m) == 0 {
-					delete(e.latWatchers[gw.lat], cid)
-					e.freeDerivSet(m)
-				}
-			}
+			e.removeLatWatcher(gw.lat, cid, did)
 		}
 	}
 }
@@ -5737,9 +6558,9 @@ func (e *Engine) diagnoseDerivFailure(d *derivRec, maxPremRank uint32) string {
 		}
 	}
 	for _, fk := range e.derivFacts(d) {
-		fr, ok := e.factRank[packFactKey(fk)]
-		if !ok || fr > maxPremRank {
-			return fmt.Sprintf("fact=%+v ok=%v factRank=%d > %d", fk, ok, fr, maxPremRank)
+		meta, ok := e.factMeta[packFactKey(fk)]
+		if !ok || meta.rank > maxPremRank {
+			return fmt.Sprintf("fact=%+v ok=%v factRank=%d > %d", fk, ok, meta.rank, maxPremRank)
 		}
 	}
 	for _, a := range e.derivAttrs(d) {
@@ -5843,14 +6664,13 @@ func (e *Engine) CheckInvariants() error {
 			return fmt.Errorf("live deriv %d (rule=%d rank=%d) fails strict well-foundedness at rank-1: %s", did, d.ruleIdx, d.rank, e.diagnoseDerivFailure(d, d.rank-1))
 		}
 	}
-	// Verify quotIndex & quotByCol parity with factRank!
-	for pfk := range e.factRank {
+	// Verify quotIndex & quotByCol parity with factMeta!
+	for pfk, meta := range e.factMeta {
 		fk := pfk.unpack()
 		ck, ok := e.canonicalizeFact(fk)
 		if !ok {
 			return fmt.Errorf("active fact %+v cannot canonicalize", fk)
 		}
-		meta := e.factMeta[pfk]
 		if meta.canon != ck {
 			return fmt.Errorf("stale factCanonKey for %+v: stored=%+v actual=%+v", fk, meta.canon, ck)
 		}

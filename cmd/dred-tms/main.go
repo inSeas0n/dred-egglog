@@ -11,6 +11,7 @@ package main
 
 import (
 	"bufio"
+	"cmp"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -116,26 +117,45 @@ type TMSReport struct {
 	Error              string                  `json:"error,omitempty"`
 }
 
-const numShards = 16
+const (
+	numShards = 16
 
+	cfTermOnly uint8 = 0
+	cfUnion    uint8 = 1
+	cfFact     uint8 = 2
+	cfLat      uint8 = 3
+)
+
+// compiledFact is a compact, strictly pointer-free (noscan) 20-byte representation of one typed EDB fact.
 type compiledFact struct {
-	terms    [4]egglog.RawID
-	numTerms uint8
-	hasU     bool
-	union    egglog.UnionPair
-	hasF     bool
-	fact     egglog.FactKey
-	hasL     bool
-	lat      egglog.LatticeContrib
+	a, b     egglog.RawID
+	stA, stB egglog.RawID
+	kind     uint8
+	relOrLat uint8
+	bits     uint8
+	hasB     bool
+}
+
+type shardCounts struct {
+	nTermOnly int
+	nUnion    int
+	nFact     int
+	nLat      int
+	nHasB     int
+	nTermHasB int
 }
 
 // TMSEngine wraps *egglog.Engine with typed research-layer EDB management and
-// 2-pass stratified negation. Facts are sharded across 64 deterministic FileIDs
-// so bulk loads minimize snapshot normalization overhead while single-fact
+// 2-pass stratified negation. Facts are sharded across 16 deterministic FileIDs
+// using flat pointer-free entry slices + a single packed index map so snapshot
+// building scans contiguous memory with zero map iteration and single-fact
 // retractions hit dred-egglog's single-file fast path cleanly.
 type TMSEngine struct {
 	engine           *egglog.Engine
-	shards           [numShards]map[string]compiledFact
+	factIndex        map[string]uint32 // packs (shard << 24) | entryIdx
+	shardKeys        [numShards][]string
+	shardEntries     [numShards][]compiledFact
+	shardStats       [numShards]shardCounts
 	factsLoaded      int
 	retractCount     int
 	enableStatusCong bool // when true, intern status(X)/witness_of(W) for congruence witnesses
@@ -146,14 +166,77 @@ type TMSEngine struct {
 func NewTMSEngine(enableStatusCong bool) *TMSEngine {
 	e := egglog.NewEngine(egglog.Config{})
 	registerTMSRules(e)
-	t := &TMSEngine{
+	return &TMSEngine{
 		engine:           e,
+		factIndex:        make(map[string]uint32),
 		enableStatusCong: enableStatusCong,
 	}
-	for i := range numShards {
-		t.shards[i] = make(map[string]compiledFact)
+}
+
+func packShardIdx(s, idx int) uint32 {
+	return (uint32(s) << 24) | uint32(idx)
+}
+
+func unpackShardIdx(v uint32) (int, int) {
+	return int(v >> 24), int(v & 0x00FFFFFF)
+}
+
+func addShardStat(st *shardCounts, cf compiledFact, delta int) {
+	if cf.hasB {
+		st.nHasB += delta
 	}
-	return t
+	switch cf.kind {
+	case cfTermOnly:
+		st.nTermOnly += delta
+		if cf.hasB {
+			st.nTermHasB += delta
+		}
+	case cfUnion:
+		st.nUnion += delta
+	case cfFact:
+		st.nFact += delta
+	case cfLat:
+		st.nLat += delta
+	}
+}
+
+func (t *TMSEngine) upsertShard(s int, fidKey string, cf compiledFact) {
+	if packed, ok := t.factIndex[fidKey]; ok {
+		oldS, idx := unpackShardIdx(packed)
+		old := t.shardEntries[oldS][idx]
+		addShardStat(&t.shardStats[oldS], old, -1)
+		t.shardEntries[oldS][idx] = cf
+		addShardStat(&t.shardStats[oldS], cf, +1)
+		return
+	}
+	idx := len(t.shardEntries[s])
+	t.factIndex[fidKey] = packShardIdx(s, idx)
+	t.shardKeys[s] = append(t.shardKeys[s], fidKey)
+	t.shardEntries[s] = append(t.shardEntries[s], cf)
+	addShardStat(&t.shardStats[s], cf, +1)
+}
+
+func (t *TMSEngine) deleteShard(factID string) (int, bool) {
+	packed, ok := t.factIndex[factID]
+	if !ok {
+		return 0, false
+	}
+	s, idx := unpackShardIdx(packed)
+	old := t.shardEntries[s][idx]
+	addShardStat(&t.shardStats[s], old, -1)
+	delete(t.factIndex, factID)
+
+	last := len(t.shardEntries[s]) - 1
+	if idx != last {
+		lastKey := t.shardKeys[s][last]
+		t.shardKeys[s][idx] = lastKey
+		t.shardEntries[s][idx] = t.shardEntries[s][last]
+		t.factIndex[lastKey] = packShardIdx(s, idx)
+	}
+	t.shardKeys[s][last] = ""
+	t.shardKeys[s] = t.shardKeys[s][:last]
+	t.shardEntries[s] = t.shardEntries[s][:last]
+	return s, true
 }
 
 // Zero-allocation FNV-1a shard hash over factID.
@@ -191,39 +274,28 @@ func registerTMSRules(e *egglog.Engine) {
 	})
 }
 
-func makeFact(rel egglog.RelID, args ...egglog.RawID) egglog.FactKey {
-	var fk egglog.FactKey
-	fk.Rel = rel
-	fk.Arity = uint8(len(args))
-	for i, a := range args {
-		fk.Args[i] = a
-	}
-	return fk
-}
-
 func (t *TMSEngine) compileFact(f TypedFact) (compiledFact, error) {
-	var cf compiledFact
-	addTarget := func(name string) egglog.RawID {
-		id := t.engine.InternConst(opTarget, name)
-		cf.terms[cf.numTerms] = id
-		cf.numTerms++
-		if t.enableStatusCong {
-			st := t.engine.InternApp(opStatusTerm, id)
-			cf.terms[cf.numTerms] = st
-			cf.numTerms++
-		}
-		return id
+	cf := compiledFact{
+		a:   egglog.InvalidRaw,
+		b:   egglog.InvalidRaw,
+		stA: egglog.InvalidRaw,
+		stB: egglog.InvalidRaw,
 	}
-	addWitness := func(name string) egglog.RawID {
-		id := t.engine.InternConst(opWitness, name)
-		cf.terms[cf.numTerms] = id
-		cf.numTerms++
+	internTarget := func(name string) (egglog.RawID, egglog.RawID) {
+		id := t.engine.InternConst(opTarget, name)
+		st := egglog.InvalidRaw
 		if t.enableStatusCong {
-			w := t.engine.InternApp(opWitnessOf, id)
-			cf.terms[cf.numTerms] = w
-			cf.numTerms++
+			st = t.engine.InternApp(opStatusTerm, id)
 		}
-		return id
+		return id, st
+	}
+	internWitness := func(name string) (egglog.RawID, egglog.RawID) {
+		id := t.engine.InternConst(opWitness, name)
+		w := egglog.InvalidRaw
+		if t.enableStatusCong {
+			w = t.engine.InternApp(opWitnessOf, id)
+		}
+		return id, w
 	}
 
 	a := strings.TrimSpace(f.A)
@@ -233,126 +305,229 @@ func (t *TMSEngine) compileFact(f TypedFact) (compiledFact, error) {
 		if a == "" {
 			return cf, errors.New("active_conjecture requires non-empty 'a'")
 		}
-		ta := addTarget(a)
-		cf.hasL = true
-		cf.lat = egglog.LatticeContrib{Lat: latMeta, Target: ta, Bits: bitActive}
+		cf.a, cf.stA = internTarget(a)
+		cf.kind = cfLat
+		cf.relOrLat = uint8(latMeta)
+		cf.bits = uint8(bitActive)
 	case "published_record":
 		if a == "" {
 			return cf, errors.New("published_record requires non-empty 'a'")
 		}
-		ta := addTarget(a)
-		cf.hasL = true
-		cf.lat = egglog.LatticeContrib{Lat: latMeta, Target: ta, Bits: bitPublished}
+		cf.a, cf.stA = internTarget(a)
+		cf.kind = cfLat
+		cf.relOrLat = uint8(latMeta)
+		cf.bits = uint8(bitPublished)
 	case "settled":
 		if a == "" {
 			return cf, errors.New("settled requires non-empty 'a'")
 		}
-		ta := addTarget(a)
-		cf.hasL = true
-		cf.lat = egglog.LatticeContrib{Lat: latSettled, Target: ta, Bits: bitSettled}
+		cf.a, cf.stA = internTarget(a)
+		cf.kind = cfLat
+		cf.relOrLat = uint8(latSettled)
+		cf.bits = uint8(bitSettled)
 	case "record_beaten":
 		if a == "" {
 			return cf, errors.New("record_beaten requires non-empty 'a'")
 		}
-		ta := addTarget(a)
-		cf.hasL = true
-		cf.lat = egglog.LatticeContrib{Lat: latBeaten, Target: ta, Bits: bitRecordBeaten}
+		cf.a, cf.stA = internTarget(a)
+		cf.kind = cfLat
+		cf.relOrLat = uint8(latBeaten)
+		cf.bits = uint8(bitRecordBeaten)
 	case "advisory_review":
 		if a == "" {
 			return cf, errors.New("advisory_review requires non-empty 'a'")
 		}
-		ta := addTarget(a)
-		cf.hasL = true
-		cf.lat = egglog.LatticeContrib{Lat: latMeta, Target: ta, Bits: bitAdvisory}
+		cf.a, cf.stA = internTarget(a)
+		cf.kind = cfLat
+		cf.relOrLat = uint8(latMeta)
+		cf.bits = uint8(bitAdvisory)
 	case "equiv_conjecture":
 		if a == "" || b == "" {
 			return cf, errors.New("equiv_conjecture requires non-empty 'a' and 'b'")
 		}
-		ta := addTarget(a)
-		tb := addTarget(b)
-		if ta != tb {
-			cf.hasU = true
-			cf.union = egglog.UnionPair{A: ta, B: tb}
+		cf.a, cf.stA = internTarget(a)
+		cf.b, cf.stB = internTarget(b)
+		cf.hasB = true
+		if cf.a != cf.b {
+			cf.kind = cfUnion
+		} else {
+			cf.kind = cfTermOnly
 		}
 	case "reduces_to":
 		if a == "" || b == "" {
 			return cf, errors.New("reduces_to requires non-empty 'a' and 'b'")
 		}
-		ta := addTarget(a)
-		tb := addTarget(b)
-		cf.hasF = true
-		cf.fact = makeFact(relReducesTo, ta, tb)
+		cf.a, cf.stA = internTarget(a)
+		cf.b, cf.stB = internTarget(b)
+		cf.hasB = true
+		cf.kind = cfFact
+		cf.relOrLat = uint8(relReducesTo)
 	case "isomorphic_witness":
 		if a == "" || b == "" {
 			return cf, errors.New("isomorphic_witness requires non-empty 'a' and 'b'")
 		}
-		wa := addWitness(a)
-		wb := addWitness(b)
-		if wa != wb {
-			cf.hasU = true
-			cf.union = egglog.UnionPair{A: wa, B: wb}
+		cf.a, cf.stA = internWitness(a)
+		cf.b, cf.stB = internWitness(b)
+		cf.hasB = true
+		if cf.a != cf.b {
+			cf.kind = cfUnion
+		} else {
+			cf.kind = cfTermOnly
 		}
 	case "witness_killed":
 		if a == "" {
 			return cf, errors.New("witness_killed requires non-empty 'a'")
 		}
-		wa := addWitness(a)
-		cf.hasL = true
-		cf.lat = egglog.LatticeContrib{Lat: latMeta, Target: wa, Bits: bitWitnessKilled}
+		cf.a, cf.stA = internWitness(a)
+		cf.kind = cfLat
+		cf.relOrLat = uint8(latMeta)
+		cf.bits = uint8(bitWitnessKilled)
 	case "target_witness":
 		if a == "" || b == "" {
 			return cf, errors.New("target_witness requires non-empty 'a' and 'b'")
 		}
-		ta := addTarget(a)
-		wb := addWitness(b)
-		cf.hasF = true
-		cf.fact = makeFact(relTargetWitness, ta, wb)
+		cf.a, cf.stA = internTarget(a)
+		cf.b, cf.stB = internWitness(b)
+		cf.hasB = true
+		cf.kind = cfFact
+		cf.relOrLat = uint8(relTargetWitness)
 	default:
 		return cf, fmt.Errorf("unsupported typed relation %q", f.Rel)
 	}
 	return cf, nil
 }
 
-func (t *TMSEngine) buildShardSnapshot(s int) egglog.FileSnapshot {
-	m := t.shards[s]
-	n := len(m)
-	snap := egglog.FileSnapshot{
-		Lattices: make([]egglog.LatticeContrib, 0, n),
+func (t *TMSEngine) shardTermCount(s int) int {
+	st := t.shardStats[s]
+	if t.enableStatusCong {
+		return 2*len(t.shardEntries[s]) + 2*st.nHasB
 	}
-	for _, cf := range m {
-		if t.enableStatusCong || (!cf.hasF && !cf.hasU && !cf.hasL) {
-			snap.Terms = append(snap.Terms, cf.terms[:cf.numTerms]...)
+	return st.nTermOnly + st.nTermHasB
+}
+
+func (t *TMSEngine) buildShardSnapshotInto(
+	s int,
+	termsSlab *[]egglog.RawID,
+	unionsSlab *[]egglog.UnionPair,
+	factsSlab *[]egglog.FactKey,
+	latsSlab *[]egglog.LatticeContrib,
+) egglog.FileSnapshot {
+	entries := t.shardEntries[s]
+	t0 := len(*termsSlab)
+	u0 := len(*unionsSlab)
+	f0 := len(*factsSlab)
+	l0 := len(*latsSlab)
+	for i := range entries {
+		cf := entries[i]
+		if t.enableStatusCong {
+			*termsSlab = append(*termsSlab, cf.a, cf.stA)
+			if cf.hasB {
+				*termsSlab = append(*termsSlab, cf.b, cf.stB)
+			}
+		} else if cf.kind == cfTermOnly {
+			*termsSlab = append(*termsSlab, cf.a)
+			if cf.hasB {
+				*termsSlab = append(*termsSlab, cf.b)
+			}
 		}
-		if cf.hasU {
-			snap.Unions = append(snap.Unions, cf.union)
+		switch cf.kind {
+		case cfUnion:
+			*unionsSlab = append(*unionsSlab, egglog.UnionPair{A: cf.a, B: cf.b})
+		case cfFact:
+			*factsSlab = append(*factsSlab, egglog.FactKey{
+				Rel:   egglog.RelID(cf.relOrLat),
+				Arity: 2,
+				Args:  [egglog.MaxTermArity]egglog.RawID{cf.a, cf.b},
+			})
+		case cfLat:
+			*latsSlab = append(*latsSlab, egglog.LatticeContrib{
+				Lat:    egglog.LatID(cf.relOrLat),
+				Target: cf.a,
+				Bits:   uint64(cf.bits),
+			})
 		}
-		if cf.hasF {
-			snap.Facts = append(snap.Facts, cf.fact)
-		}
-		if cf.hasL {
-			snap.Lattices = append(snap.Lattices, cf.lat)
-		}
+	}
+	var snap egglog.FileSnapshot
+	if t1 := len(*termsSlab); t1 > t0 {
+		snap.Terms = (*termsSlab)[t0:t1:t1]
+	}
+	if u1 := len(*unionsSlab); u1 > u0 {
+		snap.Unions = (*unionsSlab)[u0:u1:u1]
+	}
+	if f1 := len(*factsSlab); f1 > f0 {
+		snap.Facts = (*factsSlab)[f0:f1:f1]
+	}
+	if l1 := len(*latsSlab); l1 > l0 {
+		snap.Lattices = (*latsSlab)[l0:l1:l1]
 	}
 	return snap
 }
 
+func (t *TMSEngine) buildShardSnapshot(s int) egglog.FileSnapshot {
+	st := t.shardStats[s]
+	var termsSlab []egglog.RawID
+	var unionsSlab []egglog.UnionPair
+	var factsSlab []egglog.FactKey
+	var latsSlab []egglog.LatticeContrib
+	if nTerms := t.shardTermCount(s); nTerms > 0 {
+		termsSlab = make([]egglog.RawID, 0, nTerms)
+	}
+	if st.nUnion > 0 {
+		unionsSlab = make([]egglog.UnionPair, 0, st.nUnion)
+	}
+	if st.nFact > 0 {
+		factsSlab = make([]egglog.FactKey, 0, st.nFact)
+	}
+	if st.nLat > 0 {
+		latsSlab = make([]egglog.LatticeContrib, 0, st.nLat)
+	}
+	return t.buildShardSnapshotInto(s, &termsSlab, &unionsSlab, &factsSlab, &latsSlab)
+}
+
 func (t *TMSEngine) flushShards(dirty *[numShards]bool) {
 	var removed []egglog.FileID
-	var updated map[egglog.FileID]egglog.FileSnapshot
+	var totTerms, totUnions, totFacts, totLats, numUpdated int
 	for s := range numShards {
 		if !dirty[s] {
 			continue
 		}
-		dirty[s] = false
-		fid := egglog.FileID(s + 1)
-		if len(t.shards[s]) == 0 {
-			removed = append(removed, fid)
+		if len(t.shardEntries[s]) == 0 {
+			removed = append(removed, egglog.FileID(s+1))
+			dirty[s] = false
 			continue
 		}
-		if updated == nil {
-			updated = make(map[egglog.FileID]egglog.FileSnapshot)
+		numUpdated++
+		totTerms += t.shardTermCount(s)
+		totUnions += t.shardStats[s].nUnion
+		totFacts += t.shardStats[s].nFact
+		totLats += t.shardStats[s].nLat
+	}
+	var updated map[egglog.FileID]egglog.FileSnapshot
+	if numUpdated > 0 {
+		updated = make(map[egglog.FileID]egglog.FileSnapshot, numUpdated)
+		var termsSlab []egglog.RawID
+		var unionsSlab []egglog.UnionPair
+		var factsSlab []egglog.FactKey
+		var latsSlab []egglog.LatticeContrib
+		if totTerms > 0 {
+			termsSlab = make([]egglog.RawID, 0, totTerms)
 		}
-		updated[fid] = t.buildShardSnapshot(s)
+		if totUnions > 0 {
+			unionsSlab = make([]egglog.UnionPair, 0, totUnions)
+		}
+		if totFacts > 0 {
+			factsSlab = make([]egglog.FactKey, 0, totFacts)
+		}
+		if totLats > 0 {
+			latsSlab = make([]egglog.LatticeContrib, 0, totLats)
+		}
+		for s := range numShards {
+			if !dirty[s] {
+				continue
+			}
+			dirty[s] = false
+			updated[egglog.FileID(s+1)] = t.buildShardSnapshotInto(s, &termsSlab, &unionsSlab, &factsSlab, &latsSlab)
+		}
 	}
 	if len(removed) > 0 || len(updated) > 0 {
 		t.engine.ApplyFileEdits(removed, updated)
@@ -360,8 +535,28 @@ func (t *TMSEngine) flushShards(dirty *[numShards]bool) {
 }
 
 // ApplyBatch atomically inserts a batch of typed assertions and retractions in
-// strict stream order, coalescing across 64 deterministic FileID shards.
+// strict stream order, coalescing across 16 deterministic FileID shards.
 func (t *TMSEngine) ApplyBatch(facts []TypedFact) error {
+	if t.factsLoaded == 0 && len(facts) >= 256 {
+		if len(t.factIndex) == 0 {
+			t.factIndex = make(map[string]uint32, len(facts))
+		}
+		perShard := (len(facts)+numShards-1)/numShards + 24
+		keySlab := make([]string, perShard*numShards)
+		entrySlab := make([]compiledFact, perShard*numShards)
+		for s := range numShards {
+			if len(t.shardEntries[s]) == 0 {
+				off := s * perShard
+				t.shardKeys[s] = keySlab[off : off : off+perShard]
+				t.shardEntries[s] = entrySlab[off : off : off+perShard]
+			}
+		}
+		estTerms := len(facts)/2 + 64
+		if t.enableStatusCong {
+			estTerms = len(facts) + 64
+		}
+		t.engine.ReserveTerms(estTerms)
+	}
 	var dirty [numShards]bool
 	for idx, f := range facts {
 		if f.Rel == "retract" {
@@ -382,7 +577,7 @@ func (t *TMSEngine) ApplyBatch(facts []TypedFact) error {
 			return fmt.Errorf("fact %q: %w", fidKey, err)
 		}
 		s := shardFor(fidKey)
-		t.shards[s][fidKey] = cf
+		t.upsertShard(s, fidKey, cf)
 		dirty[s] = true
 		t.factsLoaded++
 	}
@@ -402,7 +597,7 @@ func (t *TMSEngine) AssertFact(f TypedFact) error {
 		return err
 	}
 	s := shardFor(fidKey)
-	t.shards[s][fidKey] = cf
+	t.upsertShard(s, fidKey, cf)
 	t.factsLoaded++
 	t.engine.ApplyFileEdits(nil, map[egglog.FileID]egglog.FileSnapshot{
 		egglog.FileID(s + 1): t.buildShardSnapshot(s),
@@ -416,14 +611,13 @@ func (t *TMSEngine) RetractFact(factID string) bool {
 	if factID == "" {
 		return false
 	}
-	s := shardFor(factID)
-	if _, ok := t.shards[s][factID]; !ok {
+	s, ok := t.deleteShard(factID)
+	if !ok {
 		return false
 	}
-	delete(t.shards[s], factID)
 	t.retractCount++
 	fid := egglog.FileID(s + 1)
-	if len(t.shards[s]) == 0 {
+	if len(t.shardEntries[s]) == 0 {
 		t.engine.Retract(fid)
 	} else {
 		t.engine.ApplyFileEdits(nil, map[egglog.FileID]egglog.FileSnapshot{
@@ -532,15 +726,8 @@ func (t *TMSEngine) Evaluate(explainPairs [][2]string, includeProofs bool) TMSRe
 	}
 	live := t.engine.LiveTerms()
 	targets := make([]liveEntry, 0, len(live))
-	witnesses := make([]liveEntry, 0)
-	type classState struct {
-		meta    uint64
-		settled bool
-		beaten  bool
-	}
-	classStates := make(map[egglog.ClassID]classState, len(live))
-	targetClasses := make(map[egglog.ClassID][]string, len(live))
-	witnessClasses := make(map[egglog.ClassID][]string)
+	var witnesses []liveEntry
+	var maxTargetCID egglog.ClassID
 
 	for _, id := range live {
 		tk, ok := t.engine.TermOf(id)
@@ -554,55 +741,169 @@ func (t *TMSEngine) Evaluate(explainPairs [][2]string, includeProofs bool) TMSRe
 		switch tk.Op {
 		case opTarget:
 			targets = append(targets, liveEntry{name: tk.ConstKey, id: id, cid: cid})
-			targetClasses[cid] = append(targetClasses[cid], tk.ConstKey)
-			if _, seen := classStates[cid]; !seen {
-				classStates[cid] = classState{
-					meta:    t.engine.LatticeValue(latMeta, id),
-					settled: (t.engine.LatticeValue(latSettled, id) & bitSettled) != 0,
-					beaten:  (t.engine.LatticeValue(latBeaten, id) & bitRecordBeaten) != 0,
-				}
+			if cid > maxTargetCID {
+				maxTargetCID = cid
 			}
 		case opWitness:
 			witnesses = append(witnesses, liveEntry{name: tk.ConstKey, id: id, cid: cid})
-			witnessClasses[cid] = append(witnessClasses[cid], tk.ConstKey)
 		}
 	}
 
-	sort.Slice(targets, func(i, j int) bool { return targets[i].name < targets[j].name })
-	sort.Slice(witnesses, func(i, j int) bool { return witnesses[i].name < witnesses[j].name })
+	slices.SortFunc(targets, func(a, b liveEntry) int { return cmp.Compare(a.name, b.name) })
+	slices.SortFunc(witnesses, func(a, b liveEntry) int { return cmp.Compare(a.name, b.name) })
 
-	// Normalize equivalence classes deterministically.
-	equivClasses := make([][]string, 0)
-	for cid, members := range targetClasses {
-		if len(members) >= 2 {
-			sort.Strings(members)
-			targetClasses[cid] = members
-			equivClasses = append(equivClasses, members)
+	// Noscan per-class state using a flat dense slice whenever ClassIDs are compact (zero hashing
+	// and zero per-class []string allocations via one contiguous equivSlab).
+	type classState struct {
+		firstIdx int32
+		multiOff int32
+		multiCur int32
+		count    uint32
+		meta     uint8
+		settled  bool
+		beaten   bool
+	}
+	useDense := len(targets) > 0 && uint64(maxTargetCID) <= uint64(len(targets))*4+4096
+	var denseStates []classState
+	var sparseStates map[egglog.ClassID]classState
+	if useDense {
+		denseStates = make([]classState, int(maxTargetCID)+1)
+	} else if len(targets) > 0 {
+		sparseStates = make(map[egglog.ClassID]classState, len(targets))
+	}
+	getCS := func(cid egglog.ClassID) (classState, bool) {
+		if useDense {
+			if int(cid) < len(denseStates) && denseStates[cid].count > 0 {
+				return denseStates[cid], true
+			}
+			return classState{}, false
+		}
+		cs, ok := sparseStates[cid]
+		return cs, ok
+	}
+
+	var multiCIDs []egglog.ClassID
+	var nOpen, nSettled, nUnbeaten, nBeaten, nAdv, nBlocked, totalReasons int
+
+	for i, te := range targets {
+		cs, seen := getCS(te.cid)
+		if !seen {
+			lats := t.engine.ClassLattices(te.cid)
+			cs = classState{
+				meta:     uint8(lats[latMeta]),
+				firstIdx: int32(i),
+				count:    1,
+				settled:  (lats[latSettled] & bitSettled) != 0,
+				beaten:   (lats[latBeaten] & bitRecordBeaten) != 0,
+			}
+		} else {
+			if cs.count == 1 {
+				multiCIDs = append(multiCIDs, te.cid)
+			}
+			cs.count++
+		}
+		if useDense {
+			denseStates[te.cid] = cs
+		} else {
+			sparseStates[te.cid] = cs
+		}
+
+		if cs.settled {
+			nSettled++
+		} else if (uint64(cs.meta) & bitActive) != 0 {
+			nOpen++
+		}
+		if cs.beaten {
+			nBeaten++
+		} else if (uint64(cs.meta) & bitPublished) != 0 {
+			nUnbeaten++
+		}
+		if (uint64(cs.meta) & bitAdvisory) != 0 {
+			nAdv++
+		}
+		if cs.settled || cs.beaten {
+			nBlocked++
+			if cs.settled {
+				totalReasons++
+			}
+			if cs.beaten {
+				totalReasons++
+			}
 		}
 	}
-	sort.Slice(equivClasses, func(i, j int) bool {
-		return equivClasses[i][0] < equivClasses[j][0]
-	})
 
-	witClasses := make([][]string, 0)
-	for cid, members := range witnessClasses {
-		if len(members) >= 2 {
-			sort.Strings(members)
-			witnessClasses[cid] = members
-			witClasses = append(witClasses, members)
+	// Build all multi-member equivalence classes in one contiguous slab (zero per-class slice allocs).
+	var equivSlab []string
+	equivClasses := make([][]string, 0, len(multiCIDs))
+	if len(multiCIDs) > 0 {
+		slices.SortFunc(multiCIDs, func(a, b egglog.ClassID) int {
+			ca, _ := getCS(a)
+			cb, _ := getCS(b)
+			return cmp.Compare(ca.firstIdx, cb.firstIdx)
+		})
+		totalMulti := 0
+		for _, cid := range multiCIDs {
+			cs, _ := getCS(cid)
+			cs.multiOff = int32(totalMulti)
+			cs.multiCur = int32(totalMulti)
+			totalMulti += int(cs.count)
+			if useDense {
+				denseStates[cid] = cs
+			} else {
+				sparseStates[cid] = cs
+			}
+		}
+		equivSlab = make([]string, totalMulti)
+		for _, te := range targets {
+			cs, _ := getCS(te.cid)
+			if cs.count > 1 {
+				equivSlab[cs.multiCur] = te.name
+				cs.multiCur++
+				if useDense {
+					denseStates[te.cid] = cs
+				} else {
+					sparseStates[te.cid] = cs
+				}
+			}
+		}
+		for _, cid := range multiCIDs {
+			cs, _ := getCS(cid)
+			end := cs.multiOff + int32(cs.count)
+			equivClasses = append(equivClasses, equivSlab[cs.multiOff:end:end])
 		}
 	}
-	sort.Slice(witClasses, func(i, j int) bool {
-		return witClasses[i][0] < witClasses[j][0]
-	})
+
+	var multiWit map[egglog.ClassID][]string
+	if len(witnesses) > 0 {
+		firstWit := make(map[egglog.ClassID]int32, len(witnesses))
+		for i, we := range witnesses {
+			if firstIdx, seen := firstWit[we.cid]; !seen {
+				firstWit[we.cid] = int32(i)
+			} else {
+				if multiWit == nil {
+					multiWit = make(map[egglog.ClassID][]string)
+				}
+				if m, ok := multiWit[we.cid]; !ok {
+					multiWit[we.cid] = []string{witnesses[firstIdx].name, we.name}
+				} else {
+					multiWit[we.cid] = append(m, we.name)
+				}
+			}
+		}
+	}
+	witClasses := make([][]string, 0, len(multiWit))
+	for _, members := range multiWit {
+		witClasses = append(witClasses, members)
+	}
+	slices.SortFunc(witClasses, func(a, b []string) int { return cmp.Compare(a[0], b[0]) })
 
 	// Pass 2: Stratified negation evaluated strictly against Stratum-0 e-classes.
-	openConj := make([]string, 0)
-	settledConj := make([]string, 0)
-	unbeatenRec := make([]string, 0)
-	beatenRec := make([]string, 0)
-	advisory := make([]string, 0)
-	blocked := make([]BlockedTarget, 0)
+	openConj := make([]string, 0, nOpen)
+	settledConj := make([]string, 0, nSettled)
+	unbeatenRec := make([]string, 0, nUnbeaten)
+	beatenRec := make([]string, 0, nBeaten)
+	advisory := make([]string, 0, nAdv)
+	blocked := make([]BlockedTarget, 0, nBlocked)
 
 	// Build deterministic reduction adjacency + base witness lookup only if proofs requested.
 	var reducesAdj map[egglog.ClassID][]egglog.ClassID
@@ -618,28 +919,32 @@ func (t *TMSEngine) Evaluate(explainPairs [][2]string, includeProofs bool) TMSRe
 			}
 		}
 		for ca, dsts := range reducesAdj {
-			sort.Slice(dsts, func(i, j int) bool { return dsts[i] < dsts[j] })
+			slices.Sort(dsts)
 			reducesAdj[ca] = slices.Compact(dsts)
 		}
 		settledWitnessClass = make(map[egglog.ClassID]egglog.RawID)
 		beatenWitnessClass = make(map[egglog.ClassID]egglog.RawID)
 		for s := range numShards {
-			for _, cf := range t.shards[s] {
-				if !cf.hasL {
+			entries := t.shardEntries[s]
+			for i := range entries {
+				cf := entries[i]
+				if cf.kind != cfLat {
 					continue
 				}
-				cid := t.engine.Find(cf.lat.Target)
+				cid := t.engine.Find(cf.a)
 				if cid == egglog.InvalidClass {
 					continue
 				}
-				if cf.lat.Lat == latSettled && (cf.lat.Bits&bitSettled) != 0 {
-					if prev, ok := settledWitnessClass[cid]; !ok || t.formatTerm(cf.lat.Target) < t.formatTerm(prev) {
-						settledWitnessClass[cid] = cf.lat.Target
+				lat := egglog.LatID(cf.relOrLat)
+				bits := uint64(cf.bits)
+				if lat == latSettled && (bits&bitSettled) != 0 {
+					if prev, ok := settledWitnessClass[cid]; !ok || t.formatTerm(cf.a) < t.formatTerm(prev) {
+						settledWitnessClass[cid] = cf.a
 					}
 				}
-				if cf.lat.Lat == latBeaten && (cf.lat.Bits&bitRecordBeaten) != 0 {
-					if prev, ok := beatenWitnessClass[cid]; !ok || t.formatTerm(cf.lat.Target) < t.formatTerm(prev) {
-						beatenWitnessClass[cid] = cf.lat.Target
+				if lat == latBeaten && (bits&bitRecordBeaten) != 0 {
+					if prev, ok := beatenWitnessClass[cid]; !ok || t.formatTerm(cf.a) < t.formatTerm(prev) {
+						beatenWitnessClass[cid] = cf.a
 					}
 				}
 			}
@@ -668,7 +973,7 @@ func (t *TMSEngine) Evaluate(explainPairs [][2]string, includeProofs bool) TMSRe
 				if visited[nxt] {
 					continue
 				}
-				cs := classStates[nxt]
+				cs, _ := getCS(nxt)
 				if (wantSettled && !cs.settled) || (!wantSettled && !cs.beaten) {
 					continue
 				}
@@ -682,23 +987,46 @@ func (t *TMSEngine) Evaluate(explainPairs [][2]string, includeProofs bool) TMSRe
 		}
 		out := make([]string, 0, len(bestPath))
 		for _, cid := range bestPath {
-			if m := targetClasses[cid]; len(m) > 0 {
-				out = append(out, m[0])
+			if cs, ok := getCS(cid); ok && cs.count > 0 {
+				out = append(out, targets[cs.firstIdx].name)
 			}
 		}
 		return out
+	}
+
+	// Pre-size single contiguous slabs for BlockedTarget Reasons and ClassMembers (2 allocs instead of 2*nBlocked).
+	var reasonSlab []string
+	var memberSlab []string
+	if nBlocked > 0 {
+		reasonSlab = make([]string, 0, totalReasons)
+		totalMembers := 0
+		if useDense {
+			for i := range denseStates {
+				cs := denseStates[i]
+				if cs.count > 0 && (cs.settled || cs.beaten) {
+					totalMembers += int(cs.count) * int(cs.count)
+				}
+			}
+		} else {
+			for _, cs := range sparseStates {
+				if cs.settled || cs.beaten {
+					totalMembers += int(cs.count) * int(cs.count)
+				}
+			}
+		}
+		memberSlab = make([]string, 0, totalMembers)
 	}
 
 	for _, te := range targets {
 		name := te.name
 		id := te.id
 		cid := te.cid
-		cs := classStates[cid]
-		isActive := (cs.meta & bitActive) != 0
-		isPub := (cs.meta & bitPublished) != 0
+		cs, _ := getCS(cid)
+		isActive := (uint64(cs.meta) & bitActive) != 0
+		isPub := (uint64(cs.meta) & bitPublished) != 0
 		isSettled := cs.settled
 		isBeaten := cs.beaten
-		isAdv := (cs.meta & bitAdvisory) != 0
+		isAdv := (uint64(cs.meta) & bitAdvisory) != 0
 
 		if isSettled {
 			settledConj = append(settledConj, name)
@@ -719,17 +1047,29 @@ func (t *TMSEngine) Evaluate(explainPairs [][2]string, includeProofs bool) TMSRe
 		}
 
 		if isSettled || isBeaten {
-			reasons := make([]string, 0, 2)
+			rStart := len(reasonSlab)
 			if isSettled {
-				reasons = append(reasons, "settled")
+				reasonSlab = append(reasonSlab, "settled")
 			}
 			if isBeaten {
-				reasons = append(reasons, "record_beaten")
+				reasonSlab = append(reasonSlab, "record_beaten")
 			}
+			rEnd := len(reasonSlab)
+			reasons := reasonSlab[rStart:rEnd:rEnd]
+
+			mStart := len(memberSlab)
+			if cs.count == 1 {
+				memberSlab = append(memberSlab, name)
+			} else {
+				memberSlab = append(memberSlab, equivSlab[cs.multiOff:cs.multiOff+int32(cs.count)]...)
+			}
+			mEnd := len(memberSlab)
+			members := memberSlab[mStart:mEnd:mEnd]
+
 			bt := BlockedTarget{
 				TargetID:     name,
 				Reasons:      reasons,
-				ClassMembers: append([]string(nil), targetClasses[cid]...),
+				ClassMembers: members,
 			}
 			if includeProofs {
 				if isSettled {
@@ -754,7 +1094,7 @@ func (t *TMSEngine) Evaluate(explainPairs [][2]string, includeProofs bool) TMSRe
 
 	killedWit := make([]string, 0)
 	for _, we := range witnesses {
-		if (t.engine.LatticeValue(latMeta, we.id) & bitWitnessKilled) != 0 {
+		if (t.engine.ClassLattices(we.cid)[latMeta] & bitWitnessKilled) != 0 {
 			killedWit = append(killedWit, we.name)
 		}
 	}

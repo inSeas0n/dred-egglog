@@ -608,7 +608,7 @@ func TestDeleteThenReassertNonMonotonicToggleFuzz(t *testing.T) {
 // Ship Gate 5: Performance Gate (< 10 ms on 5,000 Typed Facts)
 // =============================================================================
 
-func TestScale5000TypedFactsUnder10ms(t *testing.T) {
+func buildScale5000Facts() []TypedFact {
 	// Build exactly 5,000 realistic typed facts across 1,500 targets:
 	//   1,500 active_conjecture + 1,000 published_record + 1,000 reduces_to
 	//   + 800 equiv_conjecture + 300 settled + 200 record_beaten + 200 advisory_review
@@ -665,6 +665,12 @@ func TestScale5000TypedFactsUnder10ms(t *testing.T) {
 			A:      fmt.Sprintf("CONJ_%04d", i*7),
 		})
 	}
+	return facts
+}
+
+func TestScale5000TypedFactsUnder10ms(t *testing.T) {
+	const totalFacts = 5000
+	facts := buildScale5000Facts()
 	if len(facts) != totalFacts {
 		t.Fatalf("expected %d facts, built %d", totalFacts, len(facts))
 	}
@@ -714,6 +720,23 @@ func TestScale5000TypedFactsUnder10ms(t *testing.T) {
 	}
 	if elapsed > limit {
 		t.Fatalf("Wave 3.1 Ship Gate latency exceeded: 5,000 typed facts took %v (limit < %v, race=%v)", elapsed, limit, raceDetectorEnabled)
+	}
+}
+
+func BenchmarkScale5000TypedFacts(b *testing.B) {
+	facts := buildScale5000Facts()
+	b.ReportAllocs()
+	for b.Loop() {
+		tms := NewTMSEngine(false)
+		if err := tms.ApplyBatch(facts); err != nil {
+			b.Fatalf("ApplyBatch 5000: %v", err)
+		}
+		tms.RetractFact("set_0")
+		tms.RetractFact("eq_0")
+		rep := tms.Evaluate(nil, false)
+		if len(rep.SettledConjectures) != 1200 {
+			b.Fatalf("unexpected settled count: %d", len(rep.SettledConjectures))
+		}
 	}
 }
 

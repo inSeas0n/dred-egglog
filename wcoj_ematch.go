@@ -363,7 +363,7 @@ func (e *Engine) pickBestFactWitness(atom BodyAtom, ms *matchState, bucket quotB
 	found := false
 	for idx := bucket.head; idx != 0; idx = e.quotFactPool[idx].next {
 		fk := e.quotFactPool[idx].fk
-		fr := e.factRank[packFactKey(fk)]
+		fr := e.factMeta[packFactKey(fk)].rank
 		if !found || fr < bestR {
 			bestR = fr
 			bestFK = fk

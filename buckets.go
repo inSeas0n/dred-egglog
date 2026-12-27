@@ -72,24 +72,26 @@ func (bs *bucketStore) reset(numTerms int) {
 	}
 	bs.bucketFree = bs.bucketFree[:0]
 
-	if cap(bs.nodes) >= numTerms {
-		bs.nodes = bs.nodes[:numTerms]
-	} else {
-		bs.nodes = make([]dllNode, numTerms)
-	}
-	for i := range bs.nodes {
-		bs.nodes[i] = dllNode{
-			prev:     InvalidRaw,
-			next:     InvalidRaw,
-			prevEdge: InvalidEdge,
-			nextEdge: InvalidEdge,
+	if len(bs.nodes) > 0 || cap(bs.nodes) > 0 {
+		if cap(bs.nodes) >= numTerms {
+			bs.nodes = bs.nodes[:numTerms]
+		} else {
+			bs.nodes = make([]dllNode, numTerms)
 		}
-	}
-	if cap(bs.parentHead) >= numTerms {
-		bs.parentHead = bs.parentHead[:numTerms]
-		clear(bs.parentHead)
-	} else {
-		bs.parentHead = make([]uint32, numTerms)
+		for i := range bs.nodes {
+			bs.nodes[i] = dllNode{
+				prev:     InvalidRaw,
+				next:     InvalidRaw,
+				prevEdge: InvalidEdge,
+				nextEdge: InvalidEdge,
+			}
+		}
+		if cap(bs.parentHead) >= numTerms {
+			bs.parentHead = bs.parentHead[:numTerms]
+			clear(bs.parentHead)
+		} else {
+			bs.parentHead = make([]uint32, numTerms)
+		}
 	}
 	if len(bs.parentPool) == 0 {
 		bs.parentPool = make([]parentNode, 1, 64)
@@ -131,8 +133,8 @@ func (bs *bucketStore) ensureTerm(id RawID) {
 	if newCap < need {
 		newCap = need
 	}
-	if newCap < 64 {
-		newCap = 64
+	if newCap < 256 {
+		newCap = 256
 	}
 	grownNodes := make([]dllNode, need, newCap)
 	copy(grownNodes, bs.nodes)
