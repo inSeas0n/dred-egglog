@@ -7,8 +7,8 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/inSeas0n/dred-egglog/releases"><img src="https://img.shields.io/badge/Version-v1.2.0-3085ff?style=flat-square" alt="Version v1.2.0"></a>
-  <a href="https://doi.org/10.5281/zenodo.25502075"><img src="https://img.shields.io/badge/DOI-10.5281%2Fzenodo.25502075-3085ff?style=flat-square" alt="DOI 10.5281/zenodo.25502075"></a>
+  <a href="https://github.com/inSeas0n/dred-egglog/releases"><img src="https://img.shields.io/badge/Version-v1.3.0-3085ff?style=flat-square" alt="Version v1.3.0"></a>
+  <a href="https://doi.org/10.5281/zenodo.25168014"><img src="https://img.shields.io/badge/Concept_DOI-10.5281%2Fzenodo.25168014-3085ff?style=flat-square" alt="Concept DOI 10.5281/zenodo.25168014"></a>
   <a href="https://github.com/inSeas0n/dred-egglog/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/inSeas0n/dred-egglog/ci.yml?branch=main&style=flat-square&label=CI" alt="CI"></a>
   <a href="LICENSE-MIT"><img src="https://img.shields.io/badge/License-MIT_%2F_CC--BY--4.0-30b89b?style=flat-square" alt="Licenses: MIT and CC-BY-4.0"></a>
   <a href="https://jordanendres.com/systems#dred-egglog"><img src="https://img.shields.io/badge/Hub-jordanendres.com-7472fe?style=flat-square" alt="Systems Hub"></a>
@@ -19,19 +19,20 @@
 > **[@inSeas0n Research Constellation](https://github.com/inSeas0n)** · [Pillar III · Formal & Tools](https://jordanendres.com/systems#dred-egglog) · Related: [`MathAbstract`](https://github.com/inSeas0n/MathAbstract) · [`kernelguard-frontier`](https://github.com/inSeas0n/kernelguard-frontier) · [`bpfcert-frontier`](https://github.com/inSeas0n/bpfcert-frontier) · [Agent Index](llms.txt) · [All 62+ Repos](https://github.com/inSeas0n/inSeas0n/blob/main/docs/CATALOG.md)
 <!-- fleet:constellation:end -->
 
-# DRed-CC v2: `dred-egglog` (`v1.2.0`)
+# DRed-CC v2: `dred-egglog` (`v1.3.0`)
 
-`dred-egglog` is a zero-dependency Go library and dual-CLI suite for **Proof-Carrying Decremental Egglog (DRed-CC v2)**. It combines two-tier Rank-MSF connectivity (Tier-S array forest + Tier-L Link-Cut/Euler-Tour Trees), incremental proof-carrying extraction (`DRed-Extract`), 2-pass stratified truth maintenance (`cmd/dred-tms`), and a `PureInit437` Lean 4.37.0 proof bridge (`cmd/dred-proof-cli`).
+`dred-egglog` is a zero-dependency Go library and dual-CLI suite for **Proof-Carrying Decremental Egglog (DRed-CC v2)**. Version `v1.3.0` adds **Optimistic Equality Saturation with DRed rollback** (`optimistic_eqsat.go`, `lean/OptimisticRollback.lean`) atop two-tier Rank-MSF connectivity (Tier-S array forest + Tier-L Link-Cut/Euler-Tour Trees), incremental proof-carrying extraction (`DRed-Extract`), 2-pass stratified truth maintenance (`cmd/dred-tms`), and a `PureInit437` Lean 4.37.0 proof bridge (`cmd/dred-proof-cli`).
 
-### Verified `v1.2.0` Matrix (Ryzen 7 9800X3D, Go 1.27.4)
+### Verified `v1.3.0` Matrix (Ryzen 7 9800X3D, Go 1.27.4)
 
-| Subsystem / Gate | Baseline | **`dred-egglog v1.2.0`** | Verdict |
+| Subsystem / Gate | Baseline | **`dred-egglog v1.3.0`** | Verdict |
 | :--- | :--- | :--- | :--- |
 | **1-File Leaf Edit (1,500 files)** | Rebuild: `19,112.7 us` | **`3.64 us` (`1,735 B`)** | **`5,250.7×` faster** |
 | **Giant Class Peel (`\|C\| = 1,000`)** | Rebuild: `3,683.0 us` | **Tier-L: `2.02 us` (`887 B`)** | **`1,827.8×` faster** |
 | **WCOJ `CyclicTriangle` (`v4+simd`)** | `v1.0.0`: `76.57 ms` | **`5.22 ms` (`42` allocs)** | **`14.68×` faster** |
 | **`DRed-Extract` Edit (1,500 files)** | Full Knuth: `280.11 us` | **`4.89 us` (`1,309 B`)** | **`57.3×` faster** |
-| **Pure-Init Lean 4.37.0 (`lean/`)** | Palomar `5/5` `KERNEL_PARANOID` | **19 flagship thms (T1–T4, T6, T7) + 8 negs** | **`0` axioms (`[]`)** |
+| **Optimistic EqSat + DRed Rollback** | `optimistic_eqsat.go` + `OptimisticRollback.lean` | **Zero-resaturation commit · exact rollback · 7 Go suites** | **13 zero-axiom Lean thms** |
+| **Pure-Init Lean 4.37.0 (`lean/`)** | Palomar `5/5` `KERNEL_PARANOID` | **22 flagship thms (T1–T4, T6, T7, OptimisticRollback) + 9 negs** | **`0` axioms (`[]`)** |
 | **Go Golden Parity & Dual CLIs** | `artifacts/golden_vectors.json` | **20 Lean witnesses (`0` mismatches, `r=1.0`)** | **`dred-proof-cli` + `dred-tms`** |
 | **Z3 5.5.0 Proof Suite** | `formal/z3_proof_dred_cc.py` | **7 `UNSAT` (T1–T7) + 8 `SAT` (incl. CE-7a/b)** | **15/15 (`exit 0`)** |
 
@@ -43,9 +44,10 @@
   </picture>
 </p>
 
-## Unified `v1.2.0` Highlights
+## Unified `v1.3.0` Highlights
 
-- **Zero-Axiom Palomar `5/5` (`lean/`):** Self-contained Lean `4.37.0` Lake project (`permitted_axioms = []`, `0` Mathlib) uniting `T1–T4`, `T6a–T6d`, and `T7a–T7d` (`DRed-TMS` 2-pass stratified negation), `#guard_msgs`-pinned in `lean/Challenge.lean`, replayed across `5/5` kernels (`lean-kernel-challenge`, `leanchecker-paranoid`, `nanoda_bin`, `con-leche`, `con-ron`), with `8` failing negative controls (`lean/neg/`).
+- **Optimistic Equality Saturation with DRed Rollback (`optimistic_eqsat.go`, `lean/OptimisticRollback.lean`):** Speculative rewrite epochs supporting zero-resaturation commits, exact DRed rollback preserving Rank-MSF connectivity, cost extraction, and stratified TMS invariants (verified across 7 Go test suites including randomized differential oracle and adversarial ghost-cycle / stale-defeater rollback tests), backed by `13` literally zero-axiom Lean `4.37.0` theorems (`3` pinned in `Challenge.lean`) and negative control `neg_08_unretracted_speculative_ghost.lean`.
+- **Zero-Axiom Palomar `5/5` (`lean/`):** Self-contained Lean `4.37.0` Lake project (`permitted_axioms = []`, `0` Mathlib) uniting `T1–T4`, `T6a–T6d`, `T7a–T7d` (`DRed-TMS`), and `OptimisticRollback` (`22` flagship theorems + `NonVacuity.lean`), `#guard_msgs`-pinned in `lean/Challenge.lean`, replayed across `5/5` kernels (`lean-kernel-challenge`, `leanchecker-paranoid`, `nanoda_bin`, `con-leche`, `con-ron`), with `9` failing negative controls (`lean/neg/`).
 - **`DRed-Extract` & `cmd/dred-proof-cli`:** Incremental strictly-superior cost extraction (`57.3×` speedup) synthesizing read-only `synth_*` `ProofDAG`s compiled via `PureInit437` into zero-axiom Lean `4.37.0` certificates over a bounded JSON stdin/stdout CLI.
 - **Stratified Truth Maintenance (`cmd/dred-tms`):** Zero-dep CLI (`eval | verify-diff | version`) evaluating `active(x) := supported(x) && !defeated(x)` over converged Stratum-0 DRed-CC fixpoints, verified bit-exact against `RebuildFromBase` and `20` Lean golden vectors (`golden_vectors_test.go`).
 
@@ -57,7 +59,7 @@ go vet ./...
 go test -race -p 2 -parallel 2 -count=1 ./...
 $env:CGO_ENABLED='0'; $env:GOAMD64='v4'; $env:GOEXPERIMENT='simd'; go test -count=1 ./...
 
-# 2. Pure-Init Lean 4.37.0 Palomar build (19 zero-axiom thms), golden vectors & 8 negs
+# 2. Pure-Init Lean 4.37.0 Palomar build (22 zero-axiom thms), golden vectors & 9 negs
 Push-Location lean; lake build; lake env lean -D warningAsError=true -D warn.sorry=true VerifyAxioms.lean; lake env lean -D warningAsError=true -D warn.sorry=true Challenge.lean; lake env lean -D warningAsError=true -D warn.sorry=true --run EmitGoldenVectors.lean; Pop-Location
 
 # 3. Z3 T1-T7 suite (7 UNSAT + 8 SAT) & SHA-256 manifest audit
@@ -70,7 +72,7 @@ sha256sum -c SHA256SUMS.txt
 - [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) · [`docs/BENCHMARKS_AND_PROOFS.md`](docs/BENCHMARKS_AND_PROOFS.md) · [`formalization.yaml`](formalization.yaml) · [`comparator.json`](comparator.json) · [`paper/main.tex`](paper/main.tex) · [7-Page Preprint PDF](https://jordanendres.com/papers/dred-egglog.pdf) · [`llms.txt`](llms.txt) · [`AGENTS.md`](AGENTS.md) · [`SHA256SUMS.txt`](SHA256SUMS.txt)
 
 <details>
-<summary>BibTeX (dred-egglog v1.2.0)</summary>
+<summary>BibTeX (dred-egglog v1.3.0 — Concept DOI)</summary>
 
 ```bibtex
 @software{endres2026dredegglog,
@@ -78,10 +80,10 @@ sha256sum -c SHA256SUMS.txt
   title     = {Proof-Carrying Decremental Egglog (DRed-CC v2): Well-Founded Rank-MSF Connectivity, Zero-Ghost Proof Extraction, and Pure Init-Only Lean 4 Certificate Emission},
   year      = {2026},
   month     = dec,
-  version   = {1.2.0},
+  version   = {1.3.0},
   publisher = {Zenodo},
-  doi       = {10.5281/zenodo.25502075},
-  url       = {https://doi.org/10.5281/zenodo.25502075}
+  doi       = {10.5281/zenodo.25168014},
+  url       = {https://doi.org/10.5281/zenodo.25168014}
 }
 ```
 
