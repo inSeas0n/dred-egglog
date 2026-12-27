@@ -28,14 +28,15 @@
   "lake_dir": "lean",
   "lean_toolchain": "leanprover/lean4:v4.37.0",
   "challenge_file": "lean/Challenge.lean",
-  "comparator_hash": "5bf71578fa799303938428d49342e461a8804fc1632d570a7eafca2abf265a9d",
+  "comparator_hash": "328bc2204d52c45f7b1ae0c0434194a81f4639bfb2ec2ff565c4f1931b44f4b9",
   "file_sha256": {
     "lean/Challenge.lean": "01c0e9a2cda1451f346411589c519cba6e2654d132bd18c0a2b6f91ad51eae44",
     "lean/DecrementalEgglog.lean": "70dff2af042f99d72b1f67385d567186960994ebbe70c6bfcf77b894a3b204f5",
-    "lean/VerifyAxioms.lean": "2caed36ea07c47399be8bcb1403a822a67e6d88d043b5953690a7f60a3b9c448",
+    "lean/VerifyAxioms.lean": "466b41a0eeb84a33d342f7f49c441e571ad64451733072ed50582179588a27d3",
     "lean/lean-toolchain": "32041a819f6cae66777e74d0192fe085aca70cf6933c88130ce8a5a15166341e",
-    "lean/lakefile.toml": "7e8f50cdf4555e885aec553cff23eccecb372bc9bd33a9c402a0ecb5540663fd",
-    "lean/lake-manifest.json": "612408f2dd73873b66ef68937e769637c7c84a63355a0ade801258ac7d110fbb"
+    "lean/lakefile.toml": "ae333b95e3cadf9a62d6cd5cb740cf0761104928db60a42d6d4cb3a07c5b6ffd",
+    "lean/lake-manifest.json": "612408f2dd73873b66ef68937e769637c7c84a63355a0ade801258ac7d110fbb",
+    "lean/NonVacuity.lean": "90c216735d1e754a80da760d404478fd8c3ab13ee3d85312766691d373b81a2d"
   },
   "paranoid_kernel_receipt": {
     "lean_check_level": "KERNEL_PARANOID",

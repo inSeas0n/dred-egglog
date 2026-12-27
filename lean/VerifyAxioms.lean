@@ -6,6 +6,7 @@
   zero `Lean.ofReduceBool`, zero Mathlib).
 -/
 import DecrementalEgglog
+import NonVacuity
 
 -- Section 1: Theorem T1 (Well-Founded Rank Acyclicity)
 #print axioms DecrementalEgglog.well_founded_no_ghosts
@@ -47,3 +48,9 @@ import DecrementalEgglog
 #print axioms DecrementalEgglog.tms_retract_defeater_restores
 #print axioms DecrementalEgglog.tms_retract_support_evicts
 #print axioms DecrementalEgglog.tms_incremental_rebuild_exact
+
+-- Section 7: NonVacuity (Concrete Zero-Axiom Inhabitants — CTCM-S1-02 / ESC-05)
+#print axioms NonVacuity.nonvac_t1_t3_rank_supported_inhabitant
+#print axioms NonVacuity.nonvac_t2_msf_and_acyclic_inhabitant
+#print axioms NonVacuity.nonvac_t4_active_proof_step_inhabitant
+#print axioms NonVacuity.nonvac_t6_t7_extract_and_tms_inhabitant
