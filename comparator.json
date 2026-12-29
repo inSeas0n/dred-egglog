@@ -43,27 +43,38 @@
     "EclearProofs.eclear_non_vacuity_witness",
     "EclearProofs.eclear_disproof_mutant_m1_keep_self_loop",
     "EclearProofs.eclear_disproof_mutant_m2_drop_productive_guard",
-    "EclearProofs.eclear_disproof_mutant_m3_skip_root_context"
+    "EclearProofs.eclear_disproof_mutant_m3_skip_root_context",
+    "SlottedDRed.permInv_left_inv",
+    "SlottedDRed.permInv_right_inv",
+    "SlottedDRed.permComp_assoc",
+    "SlottedDRed.dred_slot_delete_matches_rebuild",
+    "SlottedDRed.canonOrbit_invariant_under_surviving_sym",
+    "SlottedDRed.optimistic_slot_rollback_exact",
+    "SlottedDRed.slot_rename_no_capture",
+    "SlottedDRed.slotted_non_vacuity_witness"
   ],
   "permitted_axioms": [],
   "enable_nanoda": true,
   "lake_dir": "lean",
   "lean_toolchain": "leanprover/lean4:v4.37.0",
   "challenge_file": "lean/Challenge.lean",
-  "comparator_hash": "6f055487ad6681d9a49b0fbdc81836d629e378adb7232e8c659555c211aff2cc",
+  "comparator_hash": "54c0d4fe1929d43384b665fd0170fd03e664e5e624aa589fc42d35ba4cd5016e",
   "file_sha256": {
-    "lean/Challenge.lean": "1f56ba6296e0bb4560af25dbbeac8ead8eaec8ec3933d6837c2b1f000d489fa6",
+    "lean/Challenge.lean": "3249aac9b2a26fad12a5fd5e038cf6920709c50ede2a36b06e9a9d7b5b1a1613",
     "lean/DecrementalEgglog.lean": "70dff2af042f99d72b1f67385d567186960994ebbe70c6bfcf77b894a3b204f5",
     "lean/OptimisticRollback.lean": "fbcbc39ea5931c9dc0405a5c86a8f6555511c90ace43d8962ec9721c371d17bd",
     "lean/NonVacuity.lean": "90c216735d1e754a80da760d404478fd8c3ab13ee3d85312766691d373b81a2d",
     "lean/Spec/EclearSpec.lean": "7110870bce62b6bb66c16febb55a2d93aa18af4cba4e38e2a293b968fdef800f",
     "lean/EclearProofs.lean": "c9ae2b6b77addfb78527c89f3707ab679ca185e9dedc7520230824c305609109",
-    "lean/DredEgglogAll.lean": "72f6c71d04848eb674b01cc3a8ab097a9c165b8981f43b9633a80aaf95d6c203",
-    "lean/VerifyAxioms.lean": "b73893781f93922fb2d7f945a197cc6a9b16b0d7511d04f4860d6c96a38add52",
+    "lean/Spec/SlottedDRedSpec.lean": "541419636e05e72c675fa97e615bd30ac16f7b2f1fe3e827ee086eb8519d3f4c",
+    "lean/SlottedDRed.lean": "d5ee12672a407d0473e0b9aa29417ae3806c23ad2b748ad199a3f4ba6d90f558",
+    "lean/DredEgglogAll.lean": "008955055a48613dba9bb141c74be82cf9d1b5cc3477121a732899ea8ffdd61e",
+    "lean/VerifyAxioms.lean": "2d4a6fb8965f8a2ea3c4cd650ab73f8d8d6991a4d7488acbea8c21b13308dc23",
     "lean/VerifyAxioms/GoldenVectors.lean": "bb4a0e9f3555f564a172716fb059f5451fea37f568d7e7cb864c4e1241990407",
     "lean/VerifyAxioms/EclearGoldenVectors.lean": "911672ac2324c49b5264aa4483ec2d054ac3c9eeefbc59cdf8e15143513fffaf",
+    "lean/VerifyAxioms/SlottedGoldenVectors.lean": "5e816d8a1667726a55d306a4767fed5234d6b0bd2d2d4e5f41e34003a6252558",
     "lean/lean-toolchain": "32041a819f6cae66777e74d0192fe085aca70cf6933c88130ce8a5a15166341e",
-    "lean/lakefile.toml": "3460fc35562aa2888f69b35558c347a60682d7f6af3fb0a694bbdd743c9e9fef",
+    "lean/lakefile.toml": "54c2aa3a66256a4d5b02813f731e50e768b1acdf4e8caa74d1c413e8003b0a78",
     "lean/lake-manifest.json": "612408f2dd73873b66ef68937e769637c7c84a63355a0ade801258ac7d110fbb"
   },
   "paranoid_kernel_receipt": {
@@ -79,8 +90,8 @@
       "lean4lean:incompatible_olean_header_v4.37.0",
       "lean4lean:incompatible_olean_header_v4.37.1"
     ],
-    "paranoid_theorems_checked": 41,
-    "note": "100% literally zero-axiom Pure-Init Lean 4.37.0 (permitted_axioms = []: 0 propext, 0 Classical.choice, 0 Quot.sound, 0 sorryAx, 0 native_decide, 0 Mathlib) across all 41 flagship theorems (22 DRed-CC/Extract/TMS/OptimisticRollback + 19 Tier-1 Spec/ Eclear B-hypergraph removable-cycle theorems from arXiv:2612.04180) and all 117 audited public declarations in VerifyAxioms.lean; full NDJSON export replays cleanly across lean-kernel-challenge, leanchecker-paranoid, nanoda_bin, con-leche, con-ron, and Palomar Kernel #6 (#trusted_closure).",
+    "paranoid_theorems_checked": 49,
+    "note": "100% literally zero-axiom Pure-Init Lean 4.37.0 (permitted_axioms = []: 0 propext, 0 Classical.choice, 0 Quot.sound, 0 sorryAx, 0 native_decide, 0 Mathlib) across all 49 flagship theorems (22 DRed-CC/Extract/TMS/OptimisticRollback + 19 Tier-1 Spec/ Eclear B-hypergraph removable-cycle theorems arXiv:2612.04180 + 8 pinned out of 28 Tier-1 Spec/ SlottedDRed decremental alpha-symmetry theorems arXiv:2609.03998) and all 161 audited public declarations in VerifyAxioms.lean; full NDJSON export replays cleanly across lean-kernel-challenge, leanchecker-paranoid, nanoda_bin, con-leche, con-ron, Palomar Kernel #6 (#trusted_closure), and Kernel #7 (QED_LEAF).",
     "verify_command": "agy-verify publish-audit --repo dred-egglog --site-root \"\" --check-staging-meta --check-git-hygiene --check-tracked-completeness --check-ux --paranoid --palomar-ready --pretty"
   }
 }

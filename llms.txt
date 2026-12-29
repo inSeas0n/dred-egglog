@@ -1,26 +1,26 @@
-# dred-egglog (v1.3.0) — Machine Discovery Card (llms.txt)
+# dred-egglog (v1.4.0) — Machine Discovery Card (llms.txt)
 # Author: Jordan D. Endres (ORCID: https://orcid.org/0009-0007-1081-324X) | Hub: https://github.com/inSeas0n
 # Repo: https://github.com/inSeas0n/dred-egglog | Showcase: https://jordanendres.com/systems#dred-egglog
 # Concept DOI: https://doi.org/10.5281/zenodo.25168014 | Prior v1.2.0 DOI: https://doi.org/10.5281/zenodo.25502075
 # Pillar: Pillar III (Formal Synthesis & Local-First Tooling) | Licenses: MIT, CC-BY-4.0
 # Epistemic Tiers: LEAN_KERNEL, Z3_SMT, EMPIRICAL_BENCH
-# Affiliation Disclaimer: Independent research by Jordan D. Endres; not affiliated with Google LLC, Google DeepMind, Alphabet Inc., or Springer Nature.
+# Affiliation Disclaimer: Independent research by Jordan D. Endres; not affiliated with, endorsed by, sponsored by, or officially connected to Google LLC, Google DeepMind, Alphabet Inc., or Springer Nature.
 
 ## Summary
-- Pitch: Zero-dep Go decremental & optimistic egglog (DRed-CC, Optimistic EqSat rollback, DRed-Extract, dred-proof-cli, dred-tms) with 0-axiom Lean 4.37.0 Palomar 5/5 certs
-- Verified Headline: 5,251x leaf · 57.3x DRed-Extract · Optimistic rollback · 22 0-axiom Lean 4.37.0 thms (Palomar 5/5) + 9 negs + 20 Go vectors + 7/8 Z3
-- External Status: Zero-dep Go engine + dual CLIs · 22 zero-axiom Lean 4.37.0 thms (`permitted_axioms=[]`) · 5/5 KERNEL_PARANOID
+- Pitch: Zero-dep Go decremental, optimistic, Eclear & slotted α-symmetry egglog with 0-axiom Lean 4.37.0 Palomar certs
+- Verified Headline: 5,251x leaf · 57.3x DRed-Extract · 62.5x Slotted DRed · 49 flagship 0-axiom thms (+28 SlottedDRed) + 14 negs + 148 vectors + 4/4 mutants
+- External Status: Zero-dep Go engine + dual CLIs · 49 flagship 0-axiom Lean 4.37.0 thms (`[]`) · 5/5 KERNEL_PARANOID + K6/K7
 
 ## Commands
-- Primary Verify: `go vet ./... && go test -race -p 2 -parallel 2 -count=1 ./... && (cd lean && lake build && lake env lean -D warningAsError=true -D warn.sorry=true Challenge.lean)`
-- Lean 4.37.0 Check: `cd lean && lake build && lake env lean -D warningAsError=true -D warn.sorry=true VerifyAxioms.lean && lake env lean -D warningAsError=true -D warn.sorry=true Challenge.lean`
+- Primary Verify: `go vet ./... && go test -count=1 ./... && (cd lean && lake build && lake env lean -D warningAsError=true -D warn.sorry=true Challenge.lean)`
+- Slotted Verify: `python scripts/verify_slotted_mutants.py && python -m pytest tests/ -v -p no:cacheprovider`
 - SIMD Verify: `CGO_ENABLED=0 GOAMD64=v4 GOEXPERIMENT=simd go test -count=1 ./...`
 - Z3 Verify: `python formal/z3_proof_dred_cc.py`
 
 ## Key Paths
-- `lean/DecrementalEgglog.lean`, `lean/OptimisticRollback.lean`, `lean/NonVacuity.lean`, `lean/Challenge.lean`, `lean/VerifyAxioms.lean`, `lean/EmitGoldenVectors.lean`, `lean/neg/`
-- `optimistic_eqsat.go`, `optimistic_eqsat_test.go`, `formalization.yaml`, `comparator.json`, `artifacts/golden_vectors.json`
-- `cmd/dred-proof-cli/`, `cmd/dred-tms/`, `golden_vectors_test.go`, `formal/z3_proof_dred_cc.py`, `paper/main.tex`, `SHA256SUMS.txt`
+- `lean/Spec/SlottedDRedSpec.lean`, `lean/SlottedDRed.lean`, `lean/Spec/EclearSpec.lean`, `lean/EclearProofs.lean`, `lean/Challenge.lean`, `lean/VerifyAxioms.lean`
+- `slotted_dred.go`, `slotted_dred_test.go`, `eclear_extract.go`, `optimistic_eqsat.go`, `mutants/slotted/`, `scripts/verify_slotted_mutants.py`, `docs/SLOTTED_DRED_v1_4.md`
+- `formalization.yaml`, `comparator.json`, `artifacts/*golden_vectors.json`, `SHA256SUMS.txt`
 - Preprint PDF (7 pp): https://jordanendres.com/papers/dred-egglog.pdf
 
 ## Constellation Links

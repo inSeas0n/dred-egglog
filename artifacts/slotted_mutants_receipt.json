@@ -1,0 +1,54 @@
+{
+  "schema": "dred-egglog-slotted-mutants-receipt-v1",
+  "ok": true,
+  "baseline_ok": true,
+  "mutants_total": 4,
+  "mutants_caught": 4,
+  "diffo_tampered_json": {
+    "verdict": "PASS_TAMPERED_REJECTED",
+    "fail_parity_mismatch_token": true
+  },
+  "live_repo_unchanged": true,
+  "mutants": [
+    {
+      "id": "M01",
+      "diff": "mutants/slotted/m01_stale_sym_after_delete.diff",
+      "witness_token": "WITNESS_SLOTTED_M01",
+      "git_apply_ok": true,
+      "compile_error": false,
+      "witness_matched": true,
+      "go_exit_code": 1,
+      "verdict": "PASS_BUG_CAUGHT"
+    },
+    {
+      "id": "M02",
+      "diff": "mutants/slotted/m02_noncanonical_orbit_hash.diff",
+      "witness_token": "WITNESS_SLOTTED_M02",
+      "git_apply_ok": true,
+      "compile_error": false,
+      "witness_matched": true,
+      "go_exit_code": 1,
+      "verdict": "PASS_BUG_CAUGHT"
+    },
+    {
+      "id": "M03",
+      "diff": "mutants/slotted/m03_alpha_capture_free_slot.diff",
+      "witness_token": "WITNESS_SLOTTED_M03",
+      "git_apply_ok": true,
+      "compile_error": false,
+      "witness_matched": true,
+      "go_exit_code": 1,
+      "verdict": "PASS_BUG_CAUGHT"
+    },
+    {
+      "id": "M04",
+      "diff": "mutants/slotted/m04_ghost_sym_survives_rollback.diff",
+      "witness_token": "WITNESS_SLOTTED_M04",
+      "git_apply_ok": true,
+      "compile_error": false,
+      "witness_matched": true,
+      "go_exit_code": 1,
+      "verdict": "PASS_BUG_CAUGHT"
+    }
+  ]
+}

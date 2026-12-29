@@ -2,23 +2,24 @@
 version: "v0.4"
 
 project:
-  name: "dred-egglog v1.3.0 (DRed-CC v2 + Optimistic EqSat): Zero-Axiom Pure-Init Lean 4.37.0 Formalization of Decremental Egglog, Optimistic Rollback, DRed-Extract & Stratified DRed-TMS"
+  name: "dred-egglog v1.4.0 (DRed-CC v2 + Eclear + Decremental Slotted alpha-Symmetry E-Graphs): Zero-Axiom Pure-Init Lean 4.37.0 Formalization"
   description: >-
     Literally zero-axiom Pure Init-only Lean 4 (v4.37.0, 0 Mathlib, 0 propext, 0 Classical.choice,
     0 Quot.sound, 0 sorryAx, 0 native_decide, 0 Lean.ofReduceBool, 0 grind) formalization of
-    Proof-Carrying Decremental Egglog (DRed-CC v2), v1.3.0 Optimistic Equality Saturation with
-    DRed rollback (lean/OptimisticRollback.lean), Incremental Proof-Carrying Extraction
-    (DRed-Extract), and 2-Pass Stratified Truth Maintenance (DRed-TMS). Proves 22 flagship
-    Palomar theorems (19 in DecrementalEgglog: T1 well-founded no-ghosts, T2a-e Rank-MSF
-    bottleneck optimality and cut re-linking, T3a-b Knaster-Tarski sandwich and pointwise
-    exactness, T4a-c unique forest walks and equality proof interpreter soundness, T6a-d
-    strictly-superior extraction optimality and synthesized proof soundness, and T7a-d 2-pass
-    stratified negation uniqueness, anti-monotone defeater retraction, support eviction, and
-    RebuildFromBase exactness; plus 3 in OptimisticRollback: rollback restoration, commit
-    monotonicity, and constructive non-vacuity), paired with NonVacuity.lean witnesses, 9 genuine
-    kernel-failing negative controls (lean/neg/), 20 executable golden vectors checked bit-exact
-    against the zero-dependency Go runtime (engine, optimistic_eqsat, Extractor, cmd/dred-proof-cli,
-    cmd/dred-tms), and a 15-check Z3 proof/counterexample suite (7 UNSAT + 8 SAT).
+    Proof-Carrying Decremental Egglog (DRed-CC v2), Optimistic Equality Saturation with DRed
+    rollback (lean/OptimisticRollback.lean), Eclear B-hypergraph removable-cycle pruning
+    (arXiv:2612.04180, lean/Spec/EclearSpec.lean, lean/EclearProofs.lean), and v1.4.0
+    Decremental Slotted alpha-Symmetry E-Graphs (arXiv:2609.03998, Tier-1
+    lean/Spec/SlottedDRedSpec.lean, pure-theorem lean/SlottedDRed.lean). Proves 49 flagship
+    Palomar theorems (19 in DecrementalEgglog, 3 in OptimisticRollback, 19 in EclearProofs,
+    and 8 flagship pinned out of 28 zero-axiom theorems in SlottedDRed: finite slot permutation
+    inverse/associativity laws, incremental DRed symmetry edge deletion matching full rebuild,
+    canonical least-orbit invariance under surviving subgroup symmetries, optimistic speculative
+    slot rollback exactness, capture-avoiding alpha-renaming effective-support preservation, and
+    constructive non-vacuity), paired with NonVacuity.lean witnesses, 14 genuine kernel-failing
+    negative controls (lean/neg/), 148 executable golden vectors (20 DRed + 64 Eclear + 64
+    balanced Slotted accept/reject) checked bit-exact against the zero-dependency Go runtime,
+    4/4 isolated TempDir Go BugInjection mutants, and a 15-check Z3 suite (7 UNSAT + 8 SAT).
   authors:
     - "Jordan D. Endres"
   responsible_maintainers:
@@ -77,13 +78,14 @@ automation:
 
 status:
   scope: >-
-    Covers all 22 zero-axiom flagship theorems (19 in lean/DecrementalEgglog.lean: T1, T2a-e,
-    T3a-b, T4a-c, T6a-d, T7a-d, mirrored byte-exact in formal/DecrementalEgglog.lean; plus 3 in
-    lean/OptimisticRollback.lean: rollback restoration, commit monotonicity, non-vacuity witness),
-    restated and #guard_msgs-pinned to zero axioms in lean/Challenge.lean, audited in
-    lean/VerifyAxioms.lean, paired with NonVacuity.lean, 20 golden vectors in
-    artifacts/golden_vectors.json (via lean/EmitGoldenVectors.lean), and 9 failing kernel
-    negative controls in lean/neg/.
+    Covers all 49 zero-axiom flagship theorems (19 in lean/DecrementalEgglog.lean mirrored
+    byte-exact in formal/DecrementalEgglog.lean; 3 in lean/OptimisticRollback.lean; 19 in
+    lean/EclearProofs.lean backed by Tier-1 lean/Spec/EclearSpec.lean; and 8 headline pinned
+    out of 28 zero-axiom theorems in lean/SlottedDRed.lean backed by Tier-1
+    lean/Spec/SlottedDRedSpec.lean), restated and #guard_msgs-pinned to zero axioms in
+    lean/Challenge.lean, audited across 161 public declarations in lean/VerifyAxioms.lean,
+    paired with NonVacuity.lean, 148 golden vectors in artifacts/{golden_vectors,eclear_golden_vectors,slotted_golden_vectors}.json,
+    and 14 failing kernel negative controls in lean/neg/.
   sorry_count: 0
   sorry_in_definitions: 0
   axioms: []
@@ -293,6 +295,46 @@ status:
       comparator_config: "comparator.json"
     - declaration: "EclearProofs.eclear_disproof_mutant_m3_skip_root_context"
       file: "lean/EclearProofs.lean"
+      sorry_count: 0
+      axioms: []
+      comparator_config: "comparator.json"
+    - declaration: "SlottedDRed.permInv_left_inv"
+      file: "lean/SlottedDRed.lean"
+      sorry_count: 0
+      axioms: []
+      comparator_config: "comparator.json"
+    - declaration: "SlottedDRed.permInv_right_inv"
+      file: "lean/SlottedDRed.lean"
+      sorry_count: 0
+      axioms: []
+      comparator_config: "comparator.json"
+    - declaration: "SlottedDRed.permComp_assoc"
+      file: "lean/SlottedDRed.lean"
+      sorry_count: 0
+      axioms: []
+      comparator_config: "comparator.json"
+    - declaration: "SlottedDRed.dred_slot_delete_matches_rebuild"
+      file: "lean/SlottedDRed.lean"
+      sorry_count: 0
+      axioms: []
+      comparator_config: "comparator.json"
+    - declaration: "SlottedDRed.canonOrbit_invariant_under_surviving_sym"
+      file: "lean/SlottedDRed.lean"
+      sorry_count: 0
+      axioms: []
+      comparator_config: "comparator.json"
+    - declaration: "SlottedDRed.optimistic_slot_rollback_exact"
+      file: "lean/SlottedDRed.lean"
+      sorry_count: 0
+      axioms: []
+      comparator_config: "comparator.json"
+    - declaration: "SlottedDRed.slot_rename_no_capture"
+      file: "lean/SlottedDRed.lean"
+      sorry_count: 0
+      axioms: []
+      comparator_config: "comparator.json"
+    - declaration: "SlottedDRed.slotted_non_vacuity_witness"
+      file: "lean/SlottedDRed.lean"
       sorry_count: 0
       axioms: []
       comparator_config: "comparator.json"

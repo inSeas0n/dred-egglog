@@ -66,6 +66,19 @@ example (root : Nat) (G : List HyperEdge) (e : HyperEdge) :
 example (root : Nat) (G : List HyperEdge) :
     eclearPrune root G = eclearPruneLoop root G.length G := rfl
 
+example (π₁ π₂ : Spec.SlottedDRedSpec.SlotPerm) :
+    Spec.SlottedDRedSpec.permComp π₁ π₂ =
+      Spec.SlottedDRedSpec.mapComp π₁ π₂ ++
+      Spec.SlottedDRedSpec.filterOutKeys (Spec.SlottedDRedSpec.permKeys π₂) π₁ := rfl
+
+example (g : Spec.SlottedDRedSpec.SlottedEGraph) (c : Nat) (t : Spec.SlottedDRedSpec.SlottedTerm) :
+    Spec.SlottedDRedSpec.canonOrbit g c t =
+      Spec.SlottedDRedSpec.minTerm t
+        ((Spec.SlottedDRedSpec.activeSymmetriesOf g c).map (fun σ => Spec.SlottedDRedSpec.applyPermToTerm σ t)) := rfl
+
+example (t : Spec.SlottedDRedSpec.SlottedTerm) :
+    Spec.SlottedDRedSpec.effSupport t = Spec.SlottedDRedSpec.sortUniqueNat (Spec.SlottedDRedSpec.rawFreeSlots t) := rfl
+
 /-! ## Theorem T1: Well-Founded Rank Acyclicity (1 Flagship Theorem) -/
 
 example {α : Type u} (Base : α → Prop) (Rule : List α → α → Prop)
@@ -406,6 +419,61 @@ example :
     ¬ (∀ e, e ∈ eclearPruneMutantM3 0 mutantM3Graph → 0 ∉ e.children) :=
   EclearProofs.eclear_disproof_mutant_m3_skip_root_context
 
+/-! ## Theorem T10: Decremental Slotted α-Symmetry E-Graphs (`arXiv:2609.03998`, 8 Flagship Theorems) -/
+
+section SlottedDRedChallenge
+
+example {π : Spec.SlottedDRedSpec.SlotPerm} (hBij : Spec.SlottedDRedSpec.isBijection π) (s : Nat) :
+    Spec.SlottedDRedSpec.applyPerm (Spec.SlottedDRedSpec.permInv π) (Spec.SlottedDRedSpec.applyPerm π s) = s :=
+  SlottedDRed.permInv_left_inv hBij s
+
+example {π : Spec.SlottedDRedSpec.SlotPerm} (hBij : Spec.SlottedDRedSpec.isBijection π) (s : Nat) :
+    Spec.SlottedDRedSpec.applyPerm π (Spec.SlottedDRedSpec.applyPerm (Spec.SlottedDRedSpec.permInv π) s) = s :=
+  SlottedDRed.permInv_right_inv hBij s
+
+example (π₁ π₂ π₃ : Spec.SlottedDRedSpec.SlotPerm) (s : Nat) :
+    Spec.SlottedDRedSpec.applyPerm (Spec.SlottedDRedSpec.permComp (Spec.SlottedDRedSpec.permComp π₁ π₂) π₃) s =
+      Spec.SlottedDRedSpec.applyPerm (Spec.SlottedDRedSpec.permComp π₁ (Spec.SlottedDRedSpec.permComp π₂ π₃)) s :=
+  SlottedDRed.permComp_assoc π₁ π₂ π₃ s
+
+example (g : Spec.SlottedDRedSpec.SlottedEGraph) (e : Nat) (hwf : Spec.SlottedDRedSpec.SlottedWf g) :
+    Spec.SlottedDRedSpec.activeSymmetries (Spec.SlottedDRedSpec.dredDeleteSlotEdge g e) =
+      Spec.SlottedDRedSpec.activeSymmetries (Spec.SlottedDRedSpec.rebuildSlotted (Spec.SlottedDRedSpec.removeEdge g e)) :=
+  SlottedDRed.dred_slot_delete_matches_rebuild g e hwf
+
+example (g : Spec.SlottedDRedSpec.SlottedEGraph) (c : Nat) (π : Spec.SlottedDRedSpec.SlotPerm)
+    (t : Spec.SlottedDRedSpec.SlottedTerm)
+    (hSub : Spec.SlottedDRedSpec.IsSubgroup (Spec.SlottedDRedSpec.activeSymmetriesOf g c))
+    (hMem : π ∈ Spec.SlottedDRedSpec.activeSymmetriesOf g c) :
+    Spec.SlottedDRedSpec.canonOrbit g c (Spec.SlottedDRedSpec.applyPermToTerm π t) =
+      Spec.SlottedDRedSpec.canonOrbit g c t :=
+  SlottedDRed.canonOrbit_invariant_under_surviving_sym g c π t hSub hMem
+
+example (g : Spec.SlottedDRedSpec.SlottedEGraph) (ops : List Spec.SlottedDRedSpec.SlotOp)
+    (hwf : Spec.SlottedDRedSpec.SlottedWf g) (hClean : g.curEpoch = g.baseEpoch) :
+    Spec.SlottedDRedSpec.rollbackSlotted (Spec.SlottedDRedSpec.applySpeculative g ops) = g :=
+  SlottedDRed.optimistic_slot_rollback_exact g ops hwf hClean
+
+example (t : Spec.SlottedDRedSpec.SlottedTerm) (sOld sNew : Nat) :
+    Spec.SlottedDRedSpec.effSupport (Spec.SlottedDRedSpec.renameSlot t sOld sNew) =
+      Spec.SlottedDRedSpec.replaceSlot (Spec.SlottedDRedSpec.effSupport t) sOld sNew :=
+  SlottedDRed.slot_rename_no_capture t sOld sNew
+
+example :
+    Spec.SlottedDRedSpec.SlottedWf Spec.SlottedDRedSpec.witnessGraph ∧
+    (Spec.SlottedDRedSpec.activeSymmetriesOf Spec.SlottedDRedSpec.witnessGraph 1).length = 6 ∧
+    (Spec.SlottedDRedSpec.activeSymmetriesOf (Spec.SlottedDRedSpec.dredDeleteSlotEdge Spec.SlottedDRedSpec.witnessGraph 11) 1).length = 2 ∧
+    Spec.SlottedDRedSpec.activeSymmetriesOf (Spec.SlottedDRedSpec.dredDeleteSlotEdge Spec.SlottedDRedSpec.witnessGraph 11) 2 =
+      Spec.SlottedDRedSpec.activeSymmetriesOf Spec.SlottedDRedSpec.witnessGraph 2 ∧
+    Spec.SlottedDRedSpec.canonOrbit Spec.SlottedDRedSpec.witnessGraph 2 Spec.SlottedDRedSpec.witnessOrbitTerm =
+      .app 5 (.slot 0) (.slot 1) ∧
+    Spec.SlottedDRedSpec.effSupport (Spec.SlottedDRedSpec.renameSlot Spec.SlottedDRedSpec.witnessCaptureTerm 0 1) = [1] ∧
+    Spec.SlottedDRedSpec.rollbackSlotted (Spec.SlottedDRedSpec.applySpeculative Spec.SlottedDRedSpec.witnessGraph Spec.SlottedDRedSpec.witnessSpecOps) =
+      Spec.SlottedDRedSpec.witnessGraph :=
+  SlottedDRed.slotted_non_vacuity_witness
+
+end SlottedDRedChallenge
+
 /-! ## Strict Literally Zero-Axiom Pinning (`permitted_axioms = []`, 22/22 Flagship Theorems) -/
 
 /-- info: 'DecrementalEgglog.well_founded_no_ghosts' does not depend on any axioms -/
@@ -571,5 +639,37 @@ example :
 /-- info: 'EclearProofs.eclear_disproof_mutant_m3_skip_root_context' does not depend on any axioms -/
 #guard_msgs (whitespace := lax) in
 #print axioms EclearProofs.eclear_disproof_mutant_m3_skip_root_context
+
+/-- info: 'SlottedDRed.permInv_left_inv' does not depend on any axioms -/
+#guard_msgs (whitespace := lax) in
+#print axioms SlottedDRed.permInv_left_inv
+
+/-- info: 'SlottedDRed.permInv_right_inv' does not depend on any axioms -/
+#guard_msgs (whitespace := lax) in
+#print axioms SlottedDRed.permInv_right_inv
+
+/-- info: 'SlottedDRed.permComp_assoc' does not depend on any axioms -/
+#guard_msgs (whitespace := lax) in
+#print axioms SlottedDRed.permComp_assoc
+
+/-- info: 'SlottedDRed.dred_slot_delete_matches_rebuild' does not depend on any axioms -/
+#guard_msgs (whitespace := lax) in
+#print axioms SlottedDRed.dred_slot_delete_matches_rebuild
+
+/-- info: 'SlottedDRed.canonOrbit_invariant_under_surviving_sym' does not depend on any axioms -/
+#guard_msgs (whitespace := lax) in
+#print axioms SlottedDRed.canonOrbit_invariant_under_surviving_sym
+
+/-- info: 'SlottedDRed.optimistic_slot_rollback_exact' does not depend on any axioms -/
+#guard_msgs (whitespace := lax) in
+#print axioms SlottedDRed.optimistic_slot_rollback_exact
+
+/-- info: 'SlottedDRed.slot_rename_no_capture' does not depend on any axioms -/
+#guard_msgs (whitespace := lax) in
+#print axioms SlottedDRed.slot_rename_no_capture
+
+/-- info: 'SlottedDRed.slotted_non_vacuity_witness' does not depend on any axioms -/
+#guard_msgs (whitespace := lax) in
+#print axioms SlottedDRed.slotted_non_vacuity_witness
 
 end DecrementalEgglog.Challenge

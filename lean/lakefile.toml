@@ -7,6 +7,7 @@ defaultTargets = [
   "NonVacuity",
   "Spec",
   "EclearProofs",
+  "SlottedDRed",
   "DredEgglogAll",
   "Challenge",
   "VerifyAxioms"
@@ -23,10 +24,13 @@ name = "NonVacuity"
 
 [[lean_lib]]
 name = "Spec"
-roots = ["Spec.EclearSpec"]
+roots = ["Spec.EclearSpec", "Spec.SlottedDRedSpec"]
 
 [[lean_lib]]
 name = "EclearProofs"
+
+[[lean_lib]]
+name = "SlottedDRed"
 
 [[lean_lib]]
 name = "DredEgglogAll"

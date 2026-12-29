@@ -1,0 +1,17 @@
+--- a/slotted_dred.go
++++ b/slotted_dred.go
+@@ -630,12 +630,8 @@
+ 		} else {
+ 			g.classEdges[cid] = es[:w]
+ 		}
+-		// MUTANT_ANCHOR_M01_STALE_SYM_DELETE: incrementally retract affected class subgroup
+-		if w == 0 {
+-			delete(g.classSyms, cid)
+-		} else {
+-			g.classSyms[cid] = ComputeClassSubgroup(g.classEdges[cid])
+-		}
++		// MUTANT_M01_INJECTED: skip retracting symmetry elements depending on deleted edge
++		_ = w
+ 		updated++
+ 	}
+ 	return updated

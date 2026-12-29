@@ -1,0 +1,40 @@
+{
+  "schema": "dred-egglog-slotted-dred-receipt-v1",
+  "version": "1.4.0",
+  "source_papers": [
+    "arXiv:2609.03998",
+    "arXiv:2612.04180"
+  ],
+  "lean_toolchain": "leanprover/lean4:v4.37.0",
+  "permitted_axioms": [],
+  "slotted_theorems_count": 28,
+  "slotted_challenge_pinned_count": 8,
+  "total_challenge_flagship_theorems": 49,
+  "negative_controls": [
+    "lean/neg/neg_12_stale_symmetry_after_delete.lean",
+    "lean/neg/neg_13_slot_alpha_capture.lean"
+  ],
+  "golden_vectors_total": 64,
+  "golden_vectors_accept": 32,
+  "golden_vectors_reject": 32,
+  "golden_agreement_rate": 1.0,
+  "golden_pearson_r": 1.0,
+  "differential_oracle_trials": 1000,
+  "mutants_total": 4,
+  "mutants_caught": 4,
+  "go_external_deps": 0,
+  "benchmark": {
+    "name": "BenchmarkSlottedDRedDeleteVsRebuild",
+    "num_classes": 256,
+    "count": 3,
+    "incremental_median_ns_per_op": 101275,
+    "rebuild_median_ns_per_op": 6329420,
+    "incremental_bytes_per_op": 45673,
+    "rebuild_bytes_per_op": 3624388,
+    "incremental_allocs_per_op": 1252,
+    "rebuild_allocs_per_op": 100611,
+    "speedup_x": 62.5,
+    "alloc_bytes_reduction_pct": 98.74,
+    "allocs_reduction_pct": 98.76
+  }
+}

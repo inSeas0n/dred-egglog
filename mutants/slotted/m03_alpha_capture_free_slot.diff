@@ -1,0 +1,15 @@
+--- a/slotted_dred.go
++++ b/slotted_dred.go
+@@ -319,9 +319,9 @@
+ 			return MkBind(b, renameUnder(sOld, sNew, env2, nextFresh, *t.Body))
+ 		}
+ 		if b == sNew {
+-			// MUTANT_ANCHOR_M03_ALPHA_CAPTURE: binder freshness alpha-refresh guard
+-			env2 := append(SlotPerm{{Src: b, Dst: nextFresh}}, env...)
+-			return MkBind(nextFresh, renameUnder(sOld, sNew, env2, nextFresh+1, *t.Body))
++			// MUTANT_M03_INJECTED: drop binder freshness check causing bound-slot alpha capture
++			env2 := append(SlotPerm{{Src: b, Dst: b}}, env...)
++			return MkBind(b, renameUnder(sOld, sNew, env2, nextFresh, *t.Body))
+ 		}
+ 		env2 := append(SlotPerm{{Src: b, Dst: b}}, env...)
+ 		return MkBind(b, renameUnder(sOld, sNew, env2, nextFresh, *t.Body))

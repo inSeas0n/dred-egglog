@@ -56,6 +56,15 @@ Measured on AMD Ryzen 7 9800X3D (Windows 11 `windows/amd64`, Go 1.27.4, `-p 2 -b
 | Synthesized Post-Retract Extraction Proof | `ExplainExtraction` | **1.37 us** | **4,248 B** | **26** |
 | Synthesized Post-Retract Extraction + Lean 4 Emit | `ExplainExtraction + EmitLeanProof` | **9.04 us** | **10,296 B** | **200** |
 
+### Decremental Slotted α-Symmetry E-Graphs (`v1.4.0`, `arXiv:2609.03998`, Go 1.27.4, 256 Classes, 3-round median)
+
+| Benchmark | Variant | Latency | Alloc Bytes | Allocs |
+| :--- | :--- | ---: | ---: | ---: |
+| `BenchmarkSlottedDRedDeleteVsRebuild` (256 classes) | `Full_RebuildSlottedFromBase` | 6,329.42 us | 3,624,388 B | 100,611 |
+| `BenchmarkSlottedDRedDeleteVsRebuild` (256 classes) | **`Incremental_DeleteSlotEdge`** | **101.28 us** (62.5x) | **45,673 B** (-98.7%) | **1,252** (-98.8%) |
+
+See [`SLOTTED_DRED_v1_4.md`](SLOTTED_DRED_v1_4.md) for the 28 zero-axiom `SlottedDRed` Lean 4.37.0 theorems, `neg_12`/`neg_13` controls, `64/64` golden parity, and `4/4` TempDir BugInjection mutants.
+
 ## Reproducing All Checks
 
 ```powershell

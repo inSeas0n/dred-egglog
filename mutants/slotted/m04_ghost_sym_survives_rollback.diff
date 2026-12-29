@@ -1,0 +1,17 @@
+--- a/slotted_dred.go
++++ b/slotted_dred.go
+@@ -789,12 +789,8 @@
+ 		} else {
+ 			g.classEdges[cid] = es[:w]
+ 		}
+-		// MUTANT_ANCHOR_M04_GHOST_SYM_ROLLBACK: restore affected class subgroup on rollback
+-		if w == 0 {
+-			delete(g.classSyms, cid)
+-		} else {
+-			g.classSyms[cid] = ComputeClassSubgroup(g.classEdges[cid])
+-		}
++		// MUTANT_M04_INJECTED: omit symmetry restoration during speculative epoch rollback
++		_ = w
+ 		repaired++
+ 	}
+ 	clear(g.specTouched)

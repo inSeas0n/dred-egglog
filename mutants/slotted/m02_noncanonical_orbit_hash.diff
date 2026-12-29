@@ -1,0 +1,15 @@
+--- a/slotted_dred.go
++++ b/slotted_dred.go
+@@ -716,9 +716,9 @@
+ // CanonOrbitHash hashes the canonical least-orbit representative of t under classID's
+ // active symmetry subgroup so every orbit member yields an identical hash.
+ func (g *SlottedEGraph) CanonOrbitHash(classID uint32, t SlottedTerm) uint64 {
+-	// MUTANT_ANCHOR_M02_NONCANONICAL_ORBIT_HASH: hash canonical least-orbit representative
+-	canon := g.CanonOrbit(classID, t)
+-	return HashTerm(canon)
++	// MUTANT_M02_INJECTED: return raw term hash instead of least-orbit canonical representative
++	_ = classID
++	return HashTerm(t)
+ }
+ 
+ // BeginSpeculative opens a fresh speculative epoch curEpoch+1, inserts all bijective ops,

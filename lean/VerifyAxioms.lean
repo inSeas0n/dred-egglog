@@ -15,8 +15,11 @@ import OptimisticRollback
 import NonVacuity
 import Spec.EclearSpec
 import EclearProofs
+import Spec.SlottedDRedSpec
+import SlottedDRed
 import VerifyAxioms.GoldenVectors
 import VerifyAxioms.EclearGoldenVectors
+import VerifyAxioms.SlottedGoldenVectors
 
 -- Section 1: Theorem T1 (Well-Founded Rank Acyclicity)
 #print axioms DecrementalEgglog.well_founded_no_ghosts
@@ -156,3 +159,51 @@ import VerifyAxioms.EclearGoldenVectors
 #print axioms VerifyAxioms.EclearGoldenVectors.canonicalCases
 #print axioms VerifyAxioms.EclearGoldenVectors.jsonCase
 #print axioms VerifyAxioms.EclearGoldenVectors.buildEclearPayload
+
+-- Section 12: Tier-1 Spec.SlottedDRedSpec & SlottedDRed (v1.4.0, 28 Zero-Axiom Theorems)
+#print axioms Spec.SlottedDRedSpec.applyPerm
+#print axioms Spec.SlottedDRedSpec.permComp
+#print axioms Spec.SlottedDRedSpec.permInv
+#print axioms Spec.SlottedDRedSpec.canonPerm
+#print axioms Spec.SlottedDRedSpec.effSupport
+#print axioms Spec.SlottedDRedSpec.replaceSlot
+#print axioms Spec.SlottedDRedSpec.renameSlot
+#print axioms Spec.SlottedDRedSpec.computeClassSubgroup
+#print axioms Spec.SlottedDRedSpec.dredDeleteSlotEdge
+#print axioms Spec.SlottedDRedSpec.rebuildSlotted
+#print axioms Spec.SlottedDRedSpec.canonOrbit
+#print axioms Spec.SlottedDRedSpec.applySpeculative
+#print axioms Spec.SlottedDRedSpec.rollbackSlotted
+#print axioms SlottedDRed.applyPerm_id
+#print axioms SlottedDRed.applyPerm_permComp
+#print axioms SlottedDRed.permComp_assoc
+#print axioms SlottedDRed.permInv_involutive
+#print axioms SlottedDRed.isBijection_id
+#print axioms SlottedDRed.isBijection_permInv
+#print axioms SlottedDRed.isBijection_permComp
+#print axioms SlottedDRed.permInv_left_inv
+#print axioms SlottedDRed.permInv_right_inv
+#print axioms SlottedDRed.isBijectionB_iff
+#print axioms SlottedDRed.applyPerm_canonPerm
+#print axioms SlottedDRed.canonPerm_eq_of_permEquiv
+#print axioms SlottedDRed.applyPermToTerm_id
+#print axioms SlottedDRed.applyPermToTerm_comp
+#print axioms SlottedDRed.applyPermToTerm_inv_left
+#print axioms SlottedDRed.slot_rename_no_capture
+#print axioms SlottedDRed.dred_slot_delete_matches_rebuild
+#print axioms SlottedDRed.dred_slot_delete_preserves_wf
+#print axioms SlottedDRed.dred_slot_delete_unaffected_class
+#print axioms SlottedDRed.dred_slot_delete_seq_matches_rebuild
+#print axioms SlottedDRed.subgroup_closure_contains_id
+#print axioms SlottedDRed.subgroup_closure_all_bijective
+#print axioms SlottedDRed.canonOrbit_invariant_under_surviving_sym
+#print axioms SlottedDRed.canonOrbit_idempotent
+#print axioms SlottedDRed.optimistic_slot_rollback_exact
+#print axioms SlottedDRed.optimistic_slot_commit_preserves_wf
+#print axioms SlottedDRed.slotted_non_vacuity_witness
+#print axioms SlottedDRed.slotted_disproof_mutants_m01_to_m04
+
+-- Section 13: VerifyAxioms.SlottedGoldenVectors (Zero-Axiom Executable 64-Vector Slotted DRed Oracle)
+#print axioms VerifyAxioms.SlottedGoldenVectors.canonicalVectors
+#print axioms VerifyAxioms.SlottedGoldenVectors.jsonVector
+#print axioms VerifyAxioms.SlottedGoldenVectors.buildSlottedPayload
