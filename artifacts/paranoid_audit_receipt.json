@@ -21,7 +21,7 @@
   "site_root": "",
   "include_staging": false,
   "online": false,
-  "duration_ms": 26343,
+  "duration_ms": 120958,
   "total_repos": 1,
   "failed_repos": 0,
   "repos": [
@@ -40,7 +40,7 @@
       "lean_pos_files": 17,
       "lean_neg_files": 18,
       "lean_pos_theorems": 348,
-      "comparator_hash": "54c0d4fe1929d43384b665fd0170fd03e664e5e624aa589fc42d35ba4cd5016e",
+      "comparator_hash": "2f44d3fa2fc3cac8e6c7054c02300a7408b427bbf7a7320d00005328d35a495d",
       "kernels_passed": [
         "con-leche",
         "con-ron",
@@ -78,7 +78,7 @@
         "trust_critical_count": 0,
         "cli_driver_only_count": 0,
         "readonly_verified": true,
-        "duration_ms": 4467
+        "duration_ms": 13398
       },
       "trust_profile": {
         "checking_class": "C3",
