@@ -34,3 +34,9 @@ Following the strict Palomar Kernel #6 (`#trusted_closure`) Tier-1 separation an
 | :--- | ---: | ---: | ---: | ---: |
 | `Full_RebuildSlottedFromBase` | `6,329.42 µs` | `3,624,388 B` | `100,611` | `1.0×` |
 | **`Incremental_DeleteSlotEdge`** *(incl. re-insert + delete cycle)* | **`101.28 µs`** | **`45,673 B`** | **`1,252`** | **`62.5×` faster (`-98.7%` bytes / `-98.8%` allocs)** |
+
+## References
+
+1. Guanxuan Wu and Allison Sullivan (2026). *Typed Flexible-Arity Slotted E-Graphs: A Soundness Construction and an Alloy Case Study*. arXiv preprint [arXiv:2609.03998](https://arxiv.org/abs/2609.03998).
+2. Bin Sun, Jing Ye, and Huawei Li (2026). *Not All E-Graph Cycles Are Equal: Identifying Removable Cycles for Extraction*. arXiv preprint [arXiv:2612.04180](https://arxiv.org/abs/2612.04180).
+3. Jordan D. Endres (2026). *Proof-Carrying Decremental Egglog (DRed-CC v2): Well-Founded Rank-MSF Connectivity, Zero-Ghost Proof Extraction, and Pure Init-Only Lean 4 Certificate Emission*. Zenodo Concept DOI [10.5281/zenodo.25168014](https://doi.org/10.5281/zenodo.25168014).

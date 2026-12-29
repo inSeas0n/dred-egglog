@@ -1,5 +1,5 @@
 name = "DecrementalEgglog"
-version = "1.2.0"
+version = "1.4.0"
 moreLeanArgs = ["-DwarningAsError=true", "-Dwarn.sorry=true"]
 defaultTargets = [
   "DecrementalEgglog",

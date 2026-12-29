@@ -2,7 +2,7 @@
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/hero-dark.svg">
     <source media="(prefers-color-scheme: light)" srcset="assets/hero-light.svg">
-    <img alt="DRed-CC v2 (v1.3.0): Proof-Carrying Decremental &amp; Optimistic Egglog — 5,250.7x Leaf Speedup, 57.3x DRed-Extract, 22 Zero-Axiom Lean 4.37.0 Theorems (Palomar 5/5), Dual Go CLIs, 7 UNSAT + 8 SAT Z3 Suite" src="assets/hero-light.svg" width="100%">
+    <img alt="DRed-CC v2 (v1.4.0): Proof-Carrying Decremental, Eclear &amp; Slotted Egglog — 5,250.7x Leaf Speedup, 57.3x DRed-Extract, 62.5x Slotted DRed, 49 Flagship Zero-Axiom Lean 4.37.0 Theorems (Palomar 5/5 + K6/K7), 14 Negs, 148 Go Vectors, Dual Go CLIs, 7 UNSAT + 8 SAT Z3 Suite" src="assets/hero-light.svg" width="100%">
   </picture>
 </p>
 
@@ -33,7 +33,7 @@
 | **`DRed-Extract` Edit (1,500 files)** | Full Knuth: `280.11 us` | **`4.89 us` (`1,309 B`)** | **`57.3×` faster** |
 | **Slotted DRed Delete (256 classes)** | Full Rebuild: `6,329.4 us` (`3.62 MB`) | **`101.3 us` (`45.7 KB`, `-98.8%` allocs)** | **`62.5×` faster · `4/4` mutants** |
 | **Eclear B-Hypergraph Pruning** | `eclear_extract.go` + `EclearProofs.lean` | **64/64 golden parity · 19 zero-axiom thms** | **`arXiv:2612.04180`** |
-| **Pure-Init Lean 4.37.0 (`lean/`)** | Palomar `5/5` + K6/K7 | **49 flagship thms (+28 `SlottedDRed`) + 14 negs** | **`0` axioms (`[]`)** |
+| **Pure-Init Lean 4.37.0 (`lean/`)** | Palomar `5/5` + K6/K7 | **49 flagship thms (incl. 8/28 `SlottedDRed`) + 14 negs** | **`0` axioms (`[]`)** |
 | **Go Golden Parity & Dual CLIs** | `artifacts/*golden_vectors.json` | **148 Lean witnesses (`0` mismatches, `r=1.0`)** | **`dred-proof-cli` + `dred-tms`** |
 | **Z3 5.5.0 Proof Suite** | `formal/z3_proof_dred_cc.py` | **7 `UNSAT` (T1–T7) + 8 `SAT` (incl. CE-7a/b)** | **15/15 (`exit 0`)** |
 
@@ -57,16 +57,16 @@
 ## 60-Second Verification
 
 ```powershell
-# 1. Go vet, race detector, AVX-512 SIMD & 20-vector golden parity (0 external deps)
+# 1. Go vet, race detector, AVX-512 SIMD & 148-vector golden parity (0 external deps)
 go vet ./...
 go test -race -p 2 -parallel 2 -count=1 ./...
 $env:CGO_ENABLED='0'; $env:GOAMD64='v4'; $env:GOEXPERIMENT='simd'; go test -count=1 ./...
 
-# 2. Pure-Init Lean 4.37.0 Palomar build (22 zero-axiom thms), golden vectors & 9 negs
-Push-Location lean; lake build; lake env lean -D warningAsError=true -D warn.sorry=true VerifyAxioms.lean; lake env lean -D warningAsError=true -D warn.sorry=true Challenge.lean; lake env lean -D warningAsError=true -D warn.sorry=true --run EmitGoldenVectors.lean; Pop-Location
+# 2. Pure-Init Lean 4.37.0 Palomar build (49 flagship / 161 audited 0-axiom decls), 148 golden vectors & 14 negs
+Push-Location lean; lake build; lake env lean -D warningAsError=true -D warn.sorry=true VerifyAxioms.lean; lake env lean -D warningAsError=true -D warn.sorry=true Challenge.lean; lake env lean -D warningAsError=true -D warn.sorry=true --run EmitGoldenVectors.lean; lake env lean -D warningAsError=true -D warn.sorry=true --run EmitEclearGolden.lean; lake env lean -D warningAsError=true -D warn.sorry=true --run EmitSlottedGolden.lean; Pop-Location
 
-# 3. Z3 T1-T7 suite (7 UNSAT + 8 SAT) & SHA-256 manifest audit
-$env:PYTHONUTF8 = '1'; python formal/z3_proof_dred_cc.py
+# 3. 4/4 Slotted DRed BugInjection mutants, Python parity suite, Z3 T1-T7 & SHA-256 audit
+$env:PYTHONUTF8 = '1'; python scripts/verify_slotted_mutants.py; python -m pytest tests/ -v -p no:cacheprovider; python formal/z3_proof_dred_cc.py
 sha256sum -c SHA256SUMS.txt
 ```
 

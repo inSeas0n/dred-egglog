@@ -1,11 +1,11 @@
 /-
-  DecrementalEgglog — Exhaustive `#print axioms` Audit Gate (100% of Flagship, Helper,
-  NonVacuity, OptimisticRollback, and Pure Executable Golden-Vector Declarations).
-  Verifies all 22 flagship theorems (T1, T2a–e, T3a–b, T4a–c, T6a–d, T7a–d, plus
-  OptimisticRollback v1.3.0), all public helper theorems/defs across `DecrementalEgglog`
-  and `OptimisticRollback` (including `sameUndirEdge_symm_right`, `WalkAbove.vertices`,
-  `WalkAbove.edges`, `ProofStep.AllActive`, `ProofStep.Valid`), `NonVacuity` inhabitants,
-  and the entire pure executable `VerifyAxioms.GoldenVectors` oracle depend on
+  DecrementalEgglog — Exhaustive `#print axioms` Audit Gate (161/161 Flagship, Helper,
+  NonVacuity, OptimisticRollback, Tier-1 Eclear, Tier-1 SlottedDRed, and Pure Executable
+  Golden-Vector Declarations).
+  Verifies all 49 flagship theorems (19 `DecrementalEgglog` + 3 `OptimisticRollback` +
+  19 `EclearProofs` + 8 pinned out of 28 `SlottedDRed`), all public helper theorems/defs,
+  `NonVacuity` inhabitants, and all three pure executable golden-vector oracles
+  (`GoldenVectors`, `EclearGoldenVectors`, `SlottedGoldenVectors`) depend on
   LITERALLY ZERO AXIOMS (`permitted_axioms = []`: zero `propext`, zero `Classical.choice`,
   zero `Quot.sound`, zero `sorryAx`, zero `native_decide`, zero `Lean.ofReduceBool`,
   zero Mathlib).

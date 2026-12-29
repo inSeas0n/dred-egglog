@@ -336,6 +336,18 @@ func TestSlottedDRedMutantWitnessesDirect(t *testing.T) {
 	if !EqualSymTables(gSpec, g) || gSpec.HasActiveSymmetry(2, p012) || gSpec.HasActiveSymmetry(3, p01) {
 		t.Fatalf("WITNESS_SLOTTED_M04: ghost speculative symmetry survived RollbackSpeculative")
 	}
+
+	// Regression guard: speculative rollback sharing a base EdgeID preserves reverse index for surviving base edge.
+	gShared := NewSlottedEGraph()
+	gShared.AddBaseEdge(10, 1, p01)
+	gShared.BeginSpeculative([]SlotOp{{EdgeID: 10, ClassID: 1, Perm: p12}})
+	gShared.RollbackSpeculative()
+	if !gShared.HasActiveSymmetry(1, p01) || gShared.HasActiveSymmetry(1, p12) {
+		t.Fatalf("shared EdgeID rollback corrupted base symmetry")
+	}
+	if updated := gShared.DeleteSlotEdge(10); updated != 1 || gShared.HasActiveSymmetry(1, p01) {
+		t.Fatalf("shared EdgeID rollback dropped reverse edgeToClasses index for surviving base edge (updated=%d)", updated)
+	}
 }
 
 func TestSlottedDRedTamperedGoldenJSONFailClosed(t *testing.T) {

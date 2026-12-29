@@ -32,7 +32,7 @@ jobs:
           curl -sSf https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain leanprover/lean4:v4.37.0
           echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
 
-      - name: Kernel-check Lean 4.37.0 Lake/Palomar suite (0 axioms), golden vectors, and 8 negative controls
+      - name: Kernel-check Lean 4.37.0 Lake/Palomar suite (0 axioms), 148 golden vectors, and 14 negative controls
         run: |
           lean --version
           cmp -s lean/DecrementalEgglog.lean formal/DecrementalEgglog.lean
@@ -42,14 +42,16 @@ jobs:
             vout="$(lake env lean -D warningAsError=true -D warn.sorry=true VerifyAxioms.lean 2>&1)"
             printf '%s\n' "$vout"
             vcount="$(printf '%s\n' "$vout" | grep -c 'does not depend on any axioms')"
-            echo "VerifyAxioms zero-axiom theorems verified: $vcount"
-            test "$vcount" -ge 19
+            echo "VerifyAxioms zero-axiom declarations verified: $vcount"
+            test "$vcount" -ge 161
             if printf '%s\n' "$vout" | grep -q 'depends on axioms:'; then
               echo "ERROR: unexpected axiom dependency in VerifyAxioms.lean"
               exit 1
             fi
             lake env lean -D warningAsError=true -D warn.sorry=true Challenge.lean
             lake env lean -D warningAsError=true -D warn.sorry=true --run EmitGoldenVectors.lean
+            lake env lean -D warningAsError=true -D warn.sorry=true --run EmitEclearGolden.lean
+            lake env lean -D warningAsError=true -D warn.sorry=true --run EmitSlottedGolden.lean
             neg_count=0
             for neg in neg/neg_*.lean; do
               if lake env lean -D warningAsError=true -D warn.sorry=true "$neg"; then
@@ -61,9 +63,9 @@ jobs:
               fi
             done
             echo "Lean negative controls failed as expected: $neg_count"
-            test "$neg_count" -ge 8
+            test "$neg_count" -ge 14
           )
-          git diff --exit-code artifacts/golden_vectors.json
+          git diff --exit-code artifacts/golden_vectors.json artifacts/eclear_golden_vectors.json artifacts/slotted_golden_vectors.json
           fout="$(lean -D warningAsError=true -D warn.sorry=true formal/DecrementalEgglog.lean 2>&1)"
           printf '%s\n' "$fout"
           fcount="$(printf '%s\n' "$fout" | grep -c 'does not depend on any axioms')"

@@ -63,18 +63,20 @@ automation:
       models:
         - "Gemini 4 Neon xHigh"
       framework: "Antigravity"
-      tool_setup: "Pure-Init Lean 4.37.0 Lake build, #guard_msgs zero-axiom pinning (permitted_axioms = []), 9/9 kernel negative controls, 20 differential Go golden vectors, Z3 T1-T7 + 8 CEs, and agy-verify 5-kernel replay"
+      tool_setup: "Pure-Init Lean 4.37.0 Lake build, #guard_msgs zero-axiom pinning (permitted_axioms = []), 14/14 kernel negative controls, 148 differential Go golden vectors, 4/4 isolated TempDir BugInjection mutants, Z3 T1-T7 + 8 CEs, and agy-verify 5-kernel + K6/K7 replay"
       cost:
         hardware: "CPU-only Lean 4.37.0 verification (0 B GPU)"
   notes: >-
     Research direction, formalization design, and verification gates were directed and reviewed
-    by Jordan D. Endres with AI assistance from Gemini 4 Neon xHigh; all 22 Lean 4.37.0 flagship
-    theorems (plus NonVacuity.lean witnesses), 9 failing negative controls, 20 Go differential
-    golden vectors, Z3 T1-T7 checks, and independent external kernel replays (leanchecker-paranoid,
-    nanoda_bin, con-leche, con-ron) were independently machine-checked. Affiliation Disclaimer:
-    This work is independent research by Jordan D. Endres and is not affiliated with, endorsed by,
-    sponsored by, or officially connected to Google LLC, Google DeepMind, Alphabet Inc., or
-    Springer Nature / Nature Portfolio.
+    by Jordan D. Endres with AI assistance from Gemini 4 Neon xHigh; all 49 Lean 4.37.0 flagship
+    theorems (19 DecrementalEgglog + 3 OptimisticRollback + 19 EclearProofs + 8 pinned out of 28
+    SlottedDRed, plus NonVacuity.lean witnesses), 14 failing negative controls, 148 Go differential
+    golden vectors, 4/4 isolated TempDir BugInjection mutants, Z3 T1-T7 checks, and independent
+    external kernel replays (leanchecker-paranoid, nanoda_bin, con-leche, con-ron, Palomar
+    Kernel #6 #trusted_closure, and Kernel #7 QED_LEAF) were independently machine-checked.
+    Affiliation Disclaimer: This work is independent research by Jordan D. Endres and is not
+    affiliated with, endorsed by, sponsored by, or officially connected to Google LLC, Google
+    DeepMind, Alphabet Inc., or Springer Nature / Nature Portfolio.
 
 status:
   scope: >-

@@ -103,7 +103,7 @@ def run_audit() -> dict[str, Any]:
     pre_fp = _repo_tree_fingerprint(REPO_ROOT)
 
     # 1. Baseline positive control in isolated temp dir (must pass).
-    with tempfile.TemporaryDirectory(prefix="w92_t2_dred_base_") as td:
+    with tempfile.TemporaryDirectory(prefix="dred_slotted_base_") as td:
         base_dir = Path(td)
         _copy_go_package_to_temp(base_dir)
         base_proc = _run_go_slotted_tests(base_dir)
@@ -128,7 +128,7 @@ def run_audit() -> dict[str, Any]:
             )
             continue
 
-        with tempfile.TemporaryDirectory(prefix=f"w92_t2_dred_{mid.lower()}_") as td:
+        with tempfile.TemporaryDirectory(prefix=f"dred_slotted_{mid.lower()}_") as td:
             tmp_dir = Path(td)
             _copy_go_package_to_temp(tmp_dir)
             chk = subprocess.run(
@@ -207,7 +207,7 @@ def run_audit() -> dict[str, Any]:
     golden_path = REPO_ROOT / "artifacts" / "slotted_golden_vectors.json"
     tampered_verdict = "FAIL_TAMPERED_JSON_ESCAPED"
     tampered_token = False
-    with tempfile.TemporaryDirectory(prefix="w92_t2_dred_tamper_") as td:
+    with tempfile.TemporaryDirectory(prefix="dred_slotted_tamper_") as td:
         tmp_dir = Path(td)
         _copy_go_package_to_temp(tmp_dir)
         doc = json.loads(golden_path.read_text(encoding="utf-8"))

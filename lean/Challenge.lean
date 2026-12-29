@@ -1,14 +1,15 @@
 import DredEgglogAll
 
 /-!
-# The Theorems of `dred-egglog` (`DRed-CC`, `DRed-Extract`, `DRed-TMS`, `OptimisticRollback`), Restated, and Their Axioms (`Challenge.lean`)
+# The Theorems of `dred-egglog` (`DRed-CC`, `DRed-Extract`, `DRed-TMS`, `OptimisticRollback`, `EclearProofs`, `SlottedDRed`), Restated, and Their Axioms (`Challenge.lean`)
 
 `lake build` builds this file. Structured after the Palomar minimal-import `Challenge.lean`
 convention (Pure `Init`-only Lean 4.37.0, `0` Mathlib, `0` external libraries):
 - Definitional `example`s verify by `rfl` how core predicates and evaluators unfold into
   primitive Lean `Init` types (`Nat`, `Bool`, `List`, `Option`, `Prop`).
-- All 22 flagship theorems (`T1`, `T2a–e`, `T3a–b`, `T4a–c`, `T6a–d`, `T7a–d`, plus
-  `OptimisticRollback` v1.3.0 rollback exactness, commit monotonicity, and non-vacuity)
+- All 49 flagship theorems (`T1`, `T2a–e`, `T3a–b`, `T4a–c`, `T6a–d`, `T7a–d`, `OptimisticRollback`,
+  `EclearProofs` B-hypergraph removable-cycle pruning `arXiv:2612.04180`, and `SlottedDRed`
+  decremental slotted α-symmetry e-graphs `arXiv:2609.03998`)
   are restated as anonymous `example`s with full un-abbreviated types.
 - Every `#guard_msgs` block pins the live axiom footprint to literally ZERO axioms
   (`does not depend on any axioms` — zero `propext`, zero `Classical.choice`,
@@ -474,7 +475,7 @@ example :
 
 end SlottedDRedChallenge
 
-/-! ## Strict Literally Zero-Axiom Pinning (`permitted_axioms = []`, 22/22 Flagship Theorems) -/
+/-! ## Strict Literally Zero-Axiom Pinning (`permitted_axioms = []`, 49/49 Flagship Theorems) -/
 
 /-- info: 'DecrementalEgglog.well_founded_no_ghosts' does not depend on any axioms -/
 #guard_msgs (whitespace := lax) in

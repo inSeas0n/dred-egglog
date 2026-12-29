@@ -58,9 +58,9 @@
   "lake_dir": "lean",
   "lean_toolchain": "leanprover/lean4:v4.37.0",
   "challenge_file": "lean/Challenge.lean",
-  "comparator_hash": "54c0d4fe1929d43384b665fd0170fd03e664e5e624aa589fc42d35ba4cd5016e",
+  "comparator_hash": "2f44d3fa2fc3cac8e6c7054c02300a7408b427bbf7a7320d00005328d35a495d",
   "file_sha256": {
-    "lean/Challenge.lean": "3249aac9b2a26fad12a5fd5e038cf6920709c50ede2a36b06e9a9d7b5b1a1613",
+    "lean/Challenge.lean": "631d71b790465d5e82c42cdbebe592028a19d5b10191adc3e4abfceda0bd189e",
     "lean/DecrementalEgglog.lean": "70dff2af042f99d72b1f67385d567186960994ebbe70c6bfcf77b894a3b204f5",
     "lean/OptimisticRollback.lean": "fbcbc39ea5931c9dc0405a5c86a8f6555511c90ace43d8962ec9721c371d17bd",
     "lean/NonVacuity.lean": "90c216735d1e754a80da760d404478fd8c3ab13ee3d85312766691d373b81a2d",
@@ -69,12 +69,12 @@
     "lean/Spec/SlottedDRedSpec.lean": "541419636e05e72c675fa97e615bd30ac16f7b2f1fe3e827ee086eb8519d3f4c",
     "lean/SlottedDRed.lean": "d5ee12672a407d0473e0b9aa29417ae3806c23ad2b748ad199a3f4ba6d90f558",
     "lean/DredEgglogAll.lean": "008955055a48613dba9bb141c74be82cf9d1b5cc3477121a732899ea8ffdd61e",
-    "lean/VerifyAxioms.lean": "2d4a6fb8965f8a2ea3c4cd650ab73f8d8d6991a4d7488acbea8c21b13308dc23",
+    "lean/VerifyAxioms.lean": "0e2e660b42c3277a83cbd3b2acea79076c1e9e1e425b888f5a0d4be273fc6b18",
     "lean/VerifyAxioms/GoldenVectors.lean": "bb4a0e9f3555f564a172716fb059f5451fea37f568d7e7cb864c4e1241990407",
     "lean/VerifyAxioms/EclearGoldenVectors.lean": "911672ac2324c49b5264aa4483ec2d054ac3c9eeefbc59cdf8e15143513fffaf",
     "lean/VerifyAxioms/SlottedGoldenVectors.lean": "5e816d8a1667726a55d306a4767fed5234d6b0bd2d2d4e5f41e34003a6252558",
     "lean/lean-toolchain": "32041a819f6cae66777e74d0192fe085aca70cf6933c88130ce8a5a15166341e",
-    "lean/lakefile.toml": "54c2aa3a66256a4d5b02813f731e50e768b1acdf4e8caa74d1c413e8003b0a78",
+    "lean/lakefile.toml": "72f24db7f744d4d4e0bab71638fc591f6f0cb15d0879bb742d9efc19255c1016",
     "lean/lake-manifest.json": "612408f2dd73873b66ef68937e769637c7c84a63355a0ade801258ac7d110fbb"
   },
   "paranoid_kernel_receipt": {

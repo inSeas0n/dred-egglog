@@ -1,8 +1,8 @@
 --- a/slotted_dred.go
 +++ b/slotted_dred.go
-@@ -789,12 +789,8 @@
- 		} else {
- 			g.classEdges[cid] = es[:w]
+@@ -803,12 +803,8 @@
+ 				g.edgeToClasses[eid] = cids[:cw]
+ 			}
  		}
 -		// MUTANT_ANCHOR_M04_GHOST_SYM_ROLLBACK: restore affected class subgroup on rollback
 -		if w == 0 {

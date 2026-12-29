@@ -4,9 +4,9 @@ Companion verification and benchmark reference to [`../README.md`](../README.md)
 
 ## Kernel-Checked Formalization (`lean/` & `formal/`)
 
-- `lean/DecrementalEgglog.lean` (mirrored byte-exact in `formal/DecrementalEgglog.lean`): 19 flagship theorems covering **T1** (Well-Founded No-Ghosts), **T2** (Rank-MSF Bottleneck Optimality, Cycle Property, and Cut Re-Linking Preservation), **T3** (Knaster–Tarski DRed-CC Sandwich: $`S_1 \le S^{\ast} \Rightarrow \mathrm{lfp}_{\ge S_1}(T) = S^{\ast}`$), **T4** (Decremental Proof-Path Uniqueness and Active-Hypothesis Interpreter Soundness), **T6** (Strictly-Superior Decremental Cost Extraction No-Ghost-Cost Well-Foundedness, Knuth Fixpoint Global Optimality, Exact Optimum Characterization, and Synthesized Proof Soundness), and **T7** (DRed-TMS 2-Pass Stratified Negation Model Uniqueness, Anti-Monotone Defeater Retraction Restoration, Support Eviction, and End-to-End `RebuildFromBase` Exactness) — all verified in pure `Init`-only Lean `4.37.0` with **literally zero axioms** (`permitted_axioms = []`, `does not depend on any axioms`), pinned with `#guard_msgs` in `lean/Challenge.lean`, and replayed across `5/5` Palomar `KERNEL_PARANOID` kernels (`lean-kernel-challenge`, `leanchecker-paranoid`, `nanoda_bin`, `con-leche`, `con-ron`).
-- `lean/neg/neg_01..neg_08.lean` (+ 4 legacy `formal/neg_*.lean` controls): 8 paired failing negative `.lean` controls verified to fail Lean `4.37.0` kernel elaboration (`exit code != 0`).
-- `lean/EmitGoldenVectors.lean` -> `artifacts/golden_vectors.json`: 20 executable canonical Lean witnesses verified `100%` bit-exact (`0` mismatches, Pearson `r = 1.0 >= 0.85`) against live Go (`DRed-CC`, `DRed-Extract`, `cmd/dred-proof-cli`, `cmd/dred-tms`) in `golden_vectors_test.go`.
+- `lean/` (`DecrementalEgglog.lean`, `OptimisticRollback.lean`, `Spec/EclearSpec.lean`, `EclearProofs.lean`, `Spec/SlottedDRedSpec.lean`, `SlottedDRed.lean`): **49 zero-axiom flagship theorems** (19 in `DecrementalEgglog` mirrored byte-exact in `formal/DecrementalEgglog.lean` covering **T1–T4**, **T6a–d**, **T7a–d**; 3 in `OptimisticRollback`; 19 in `EclearProofs` for `arXiv:2612.04180`; and 8 pinned out of **28 zero-axiom theorems** in `SlottedDRed` for `arXiv:2609.03998`) — all verified in pure `Init`-only Lean `4.37.0` with **literally zero axioms** (`permitted_axioms = []`, `does not depend on any axioms` across all 161 declarations in `VerifyAxioms.lean`), pinned with `#guard_msgs` in `lean/Challenge.lean`, and replayed across `5/5` Palomar `KERNEL_PARANOID` kernels (`lean-kernel-challenge`, `leanchecker-paranoid`, `nanoda_bin`, `con-leche`, `con-ron`) plus Kernel #6 (`#trusted_closure`) and Kernel #7 (`QED_LEAF`).
+- `lean/neg/neg_01..neg_13.lean` (14 files, plus 4 legacy `formal/neg_*.lean` controls): 14 paired failing negative `.lean` controls verified to fail Lean `4.37.0` kernel elaboration (`exit code != 0`).
+- `lean/Emit{GoldenVectors,EclearGolden,SlottedGolden}.lean` -> `artifacts/{golden_vectors,eclear_golden_vectors,slotted_golden_vectors}.json`: **148 executable canonical Lean witnesses** (20 DRed + 64 Eclear + 64 balanced Slotted accept/reject) verified `100%` bit-exact (`0` mismatches, Pearson `r = 1.0`) against live Go (`golden_vectors_test.go`, `eclear_extract_test.go`, `slotted_dred_test.go`).
 - `formal/z3_proof_dred_cc.py`: 7 `UNSAT` theorems (T1–T7 incl. Skolem `termRank` T5, extraction T6, and stratified TMS T7) + 8 explicit `SAT` counterexample witnesses (`CE-1a`, `CE-1b`, `CE-1d`, `CE-4c`, `CE-Skolem`, `CE-6`, `CE-7a`, `CE-7b`).
 
 ### Verification & Scope Matrix
@@ -19,9 +19,11 @@ Companion verification and benchmark reference to [`../README.md`](../README.md)
 | **T4a–c** (`forest_simple_walk_unique`, `proofStep_eval_sound`, `extract_surviving_forest_proof`) | Lean 4.37.0 (`Init`, `5/5` Palomar) | Universal over acyclic forests, cutoff $`t`$ | Literally zero axioms (`#guard_msgs` pinned) |
 | **T6a–d** (`strict_superior_no_ghost_costs`, `knuth_fixpoint_globally_optimal`, `dred_extract_exact_optimum`, `explain_extraction_synth_sound`) | Lean 4.37.0 (`Init`, `5/5` Palomar) | Universal over active e-graphs & strictly-superior costs | Literally zero axioms (`#guard_msgs` pinned) |
 | **T7a–d** (`tms_stratified_eval_unique`, `tms_retract_defeater_restores`, `tms_retract_support_evicts`, `tms_incremental_rebuild_exact`) | Lean 4.37.0 (`Init`, `5/5` Palomar) | Universal over converged Stratum-0 & 2-pass negation | Literally zero axioms (`#guard_msgs` pinned) |
-| **Negative Controls** (`lean/neg/neg_01..neg_08.lean`, 8 files) | Lean 4.37.0 (`Init`) | Invariant-violating claims (T1, T2, T4, T5, T6, T7) | All 8 fail kernel checking (`exit 1`) |
+| **T9** (`EclearProofs.*`, 19 thms) | Lean 4.37.0 (`Init`, Palomar + K6/K7) | Universal over finite B-hypergraphs (`arXiv:2612.04180`) | Literally zero axioms (`#guard_msgs` pinned, `0` smuggled) |
+| **T10** (`SlottedDRed.*`, 28 thms, 8 pinned) | Lean 4.37.0 (`Init`, Palomar + K6/K7) | Universal over slot perms, terms & DRed graphs (`arXiv:2609.03998`) | Literally zero axioms (`#guard_msgs` pinned, `0` smuggled) |
+| **Negative Controls** (`lean/neg/neg_01..neg_13.lean`, 14 files) | Lean 4.37.0 (`Init`) | Invariant-violating claims (T1–T10, Eclear, SlottedDRed) | All 14 fail kernel checking (`exit 1`) |
 | **T1–T7 + 8 Counterexamples** | Z3 5.5.0 | Bounded ($`N=6/4, V=5`$) + universal Skolem/poset | 7 `UNSAT` + 8 `SAT` witnesses (`exit 0`) |
-| **Go Engine, Extractor, Dual CLIs & Golden Vectors** | Go 1.27.4 + Lean 4.37.0 | Tier-S/L, DRed-Extract, `dred-proof-cli`, `dred-tms`, 20 vectors | All unit, oracle, fuzz, SIMD, `-race`, & `PureInit437` tests pass |
+| **Go Engine, Extractor, Eclear, Slotted, Dual CLIs & Golden Vectors** | Go 1.27.4 + Lean 4.37.0 | Tier-S/L, DRed-Extract, Eclear, SlottedDRed, 148 vectors, 4/4 mutants | All unit, oracle, fuzz, SIMD, `-race`, & `PureInit437` tests pass |
 
 ## Measured Microbenchmarks
 
@@ -81,7 +83,7 @@ lake build
 lake env lean -D warningAsError=true -D warn.sorry=true VerifyAxioms.lean
 lake env lean -D warningAsError=true -D warn.sorry=true Challenge.lean
 lake env lean -D warningAsError=true -D warn.sorry=true --run EmitGoldenVectors.lean
-# 4. Verify all 8 failing negative Lean controls (expect exit != 0 on each)
+# 4. Verify all 14 failing negative Lean controls (expect exit != 0 on each)
 Get-ChildItem neg\neg_*.lean | ForEach-Object { lake env lean -D warningAsError=true -D warn.sorry=true $_.FullName }
 Pop-Location
 

@@ -51,7 +51,7 @@
     <path d="M -8.0 0 A 8.0 8.0 0 0 1 0 -8.0" fill="none" stroke="#34A853" stroke-width="3.4"/>
     <circle cx="0" cy="0" r="3.7" fill="#141619"/>
   </g>
-  <text x="226" y="55.5" font-family="'Roboto Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13.6" font-weight="700" letter-spacing="0.35" fill="#6FE8B0">ZERO-DEP GO ENGINE · PURE INIT LEAN 4.36.0 · v1.0.0 · MIT / CC-BY-4.0</text>
+  <text x="226" y="55.5" font-family="'Roboto Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13.6" font-weight="700" letter-spacing="0.35" fill="#6FE8B0">ZERO-DEP GO ENGINE · PURE INIT LEAN 4.37.0 · v1.4.0 · MIT / CC-BY-4.0</text>
   <text x="198" y="106" font-family="'Google Sans', 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif" font-size="29.0" font-weight="800" letter-spacing="-0.6" fill="#F0F2F5">DRed-CC v2: Proof-Carrying Decremental Egglog</text>
   <text x="198" y="137" font-family="'Google Sans', 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif" font-size="17.0" font-weight="500" fill="#C7CDD6">Adaptive Rank-MSF Connectivity (Tier-S + Tier-L LCT/ETT)</text>
   <text x="198" y="170" font-family="'Google Sans', 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif" font-size="17.0" font-weight="500" fill="#C7CDD6">Zero-Ghost ExplainDAG · Pure Init Lean 4 Emitter</text>
@@ -64,14 +64,14 @@
   <g transform="translate(458.0,206.0)">
     <rect x="0" y="0" width="410" height="84" rx="14" fill="#1A1C20" stroke="#424087" stroke-width="1.2"/>
     <rect x="14" y="16" width="5" height="52" rx="2.5" fill="#8D8BFF"/>
-    <text x="32" y="40" font-family="'Google Sans', 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif" font-size="24.0" font-weight="800" fill="#F0F2F5">11 Lean 4 Thms</text>
-    <text x="32" y="66" font-family="'Google Sans', 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif" font-size="15.2" font-weight="600" fill="#BCB9FF">0 axioms · 0 sorry · 3 Neg</text>
+    <text x="32" y="40" font-family="'Google Sans', 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif" font-size="24.0" font-weight="800" fill="#F0F2F5">49 Lean 4 Thms</text>
+    <text x="32" y="66" font-family="'Google Sans', 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif" font-size="15.2" font-weight="600" fill="#BCB9FF">0 axioms · 0 sorry · 14 Neg</text>
   </g>
   <g transform="translate(32.0,304.0)">
     <rect x="0" y="0" width="410" height="84" rx="14" fill="#1A1C20" stroke="#2E4E80" stroke-width="1.2"/>
     <rect x="14" y="16" width="5" height="52" rx="2.5" fill="#4C96FF"/>
-    <text x="32" y="40" font-family="'Google Sans', 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif" font-size="24.0" font-weight="800" fill="#F0F2F5">5 UNSAT + 5 CEs</text>
-    <text x="32" y="66" font-family="'Google Sans', 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif" font-size="15.2" font-weight="600" fill="#8EBCFF">Z3 5.4.1 + Skolem T5</text>
+    <text x="32" y="40" font-family="'Google Sans', 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif" font-size="24.0" font-weight="800" fill="#F0F2F5">7 UNSAT + 8 CEs</text>
+    <text x="32" y="66" font-family="'Google Sans', 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif" font-size="15.2" font-weight="600" fill="#8EBCFF">Z3 5.5.0 + Skolem T5</text>
   </g>
   <g transform="translate(458.0,304.0)">
     <rect x="0" y="0" width="410" height="84" rx="14" fill="#1A1C20" stroke="#6B561B" stroke-width="1.2"/>

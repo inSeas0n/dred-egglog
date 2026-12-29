@@ -763,31 +763,45 @@ func (g *SlottedEGraph) RollbackSpeculative() int {
 	for cid := range g.specTouched {
 		es := g.classEdges[cid]
 		w := 0
+		var retractedIDs []uint32
 		for _, e := range es {
 			if e.Epoch <= g.baseEpoch {
 				es[w] = e
 				w++
-			} else {
-				// Clean reverse edge index for rolled-back speculative edge.
-				cids := g.edgeToClasses[e.EdgeID]
-				cw := 0
-				for _, x := range cids {
-					if x != cid {
-						cids[cw] = x
-						cw++
-					}
-				}
-				if cw == 0 {
-					delete(g.edgeToClasses, e.EdgeID)
-				} else {
-					g.edgeToClasses[e.EdgeID] = cids[:cw]
-				}
+			} else if !slices.Contains(retractedIDs, e.EdgeID) {
+				retractedIDs = append(retractedIDs, e.EdgeID)
 			}
 		}
 		if w == 0 {
 			delete(g.classEdges, cid)
 		} else {
 			g.classEdges[cid] = es[:w]
+		}
+		// Clean reverse edge index strictly for retracted edge IDs no longer present on a surviving base edge in cid.
+		for _, eid := range retractedIDs {
+			stillHeld := false
+			for i := 0; i < w; i++ {
+				if es[i].EdgeID == eid {
+					stillHeld = true
+					break
+				}
+			}
+			if stillHeld {
+				continue
+			}
+			cids := g.edgeToClasses[eid]
+			cw := 0
+			for _, x := range cids {
+				if x != cid {
+					cids[cw] = x
+					cw++
+				}
+			}
+			if cw == 0 {
+				delete(g.edgeToClasses, eid)
+			} else {
+				g.edgeToClasses[eid] = cids[:cw]
+			}
 		}
 		// MUTANT_ANCHOR_M04_GHOST_SYM_ROLLBACK: restore affected class subgroup on rollback
 		if w == 0 {

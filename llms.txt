@@ -8,7 +8,7 @@
 
 ## Summary
 - Pitch: Zero-dep Go decremental, optimistic, Eclear & slotted α-symmetry egglog with 0-axiom Lean 4.37.0 Palomar certs
-- Verified Headline: 5,251x leaf · 57.3x DRed-Extract · 62.5x Slotted DRed · 49 flagship 0-axiom thms (+28 SlottedDRed) + 14 negs + 148 vectors + 4/4 mutants
+- Verified Headline: 5,251x leaf · 57.3x DRed-Extract · 62.5x Slotted DRed · 49 flagship 0-axiom thms (8/28 SlottedDRed) + 14 negs + 148 vectors + 4/4 mutants
 - External Status: Zero-dep Go engine + dual CLIs · 49 flagship 0-axiom Lean 4.37.0 thms (`[]`) · 5/5 KERNEL_PARANOID + K6/K7
 
 ## Commands
