@@ -1,0 +1,176 @@
+[
+  {
+    "ref_id": "ref-1",
+    "status": "CORRECT",
+    "matched_source": "openalex",
+    "matched_fields": {
+      "title": {
+        "match": "yes",
+        "extracted": "Typed Flexible-Arity Slotted E-Graphs: A Soundness Construction and an Alloy Case Study",
+        "found": "Typed Flexible-Arity Slotted E-Graphs: A Soundness Construction and an Alloy Case Study"
+      },
+      "authors": {
+        "match": "yes",
+        "extracted": [
+          [
+            "Guanxuan",
+            "Wu",
+            "person"
+          ],
+          [
+            "Allison",
+            "Sullivan",
+            "person"
+          ]
+        ],
+        "found": [
+          "Guanxuan Wu",
+          "Allison Sullivan"
+        ]
+      },
+      "year": {
+        "match": "yes",
+        "extracted": "2026",
+        "found": "2026"
+      },
+      "journal": {
+        "match": "yes",
+        "extracted": "arXiv",
+        "found": "arXiv"
+      },
+      "pages": {
+        "match": "n/a",
+        "extracted": null,
+        "found": null
+      },
+      "doi": {
+        "match": "n/a",
+        "extracted": null,
+        "found": "10.48550/arxiv.2609.03998"
+      }
+    },
+    "discrepancies": [],
+    "openalex_id": "W7208793358",
+    "crossref_doi": "10.48550/arxiv.2609.03998",
+    "arxiv_id": "2609.03998",
+    "source_urls": [
+      "https://openalex.org/W7208793358"
+    ]
+  },
+  {
+    "ref_id": "ref-2",
+    "status": "CORRECT",
+    "matched_source": "openalex",
+    "matched_fields": {
+      "title": {
+        "match": "yes",
+        "extracted": "Not All E-Graph Cycles Are Equal: Identifying Removable Cycles for Extraction",
+        "found": "Not All E-Graph Cycles Are Equal: Identifying Removable Cycles for Extraction"
+      },
+      "authors": {
+        "match": "yes",
+        "extracted": [
+          [
+            "Bin",
+            "Sun",
+            "person"
+          ],
+          [
+            "Jing",
+            "Ye",
+            "person"
+          ],
+          [
+            "Huawei",
+            "Li",
+            "person"
+          ]
+        ],
+        "found": [
+          "Bin Sun",
+          "Jing Ye",
+          "Huawei Li"
+        ]
+      },
+      "year": {
+        "match": "yes",
+        "extracted": "2026",
+        "found": "2026"
+      },
+      "journal": {
+        "match": "yes",
+        "extracted": "arXiv",
+        "found": "arXiv"
+      },
+      "pages": {
+        "match": "n/a",
+        "extracted": null,
+        "found": null
+      },
+      "doi": {
+        "match": "n/a",
+        "extracted": null,
+        "found": "10.48550/arxiv.2612.04180"
+      }
+    },
+    "discrepancies": [],
+    "openalex_id": "W7242512540",
+    "crossref_doi": "10.48550/arxiv.2612.04180",
+    "arxiv_id": "2612.04180",
+    "source_urls": [
+      "https://openalex.org/W7242512540"
+    ]
+  },
+  {
+    "ref_id": "ref-3",
+    "status": "CORRECT",
+    "matched_source": "openalex",
+    "matched_fields": {
+      "title": {
+        "match": "yes",
+        "extracted": "Proof-Carrying Decremental Egglog (DRed-CC v2): Well-Founded Rank-MSF Connectivity, Zero-Ghost Proof Extraction, and Pure Init-Only Lean 4 Certificate Emission",
+        "found": "Proof-Carrying Decremental Egglog (DRed-CC v2): Well-Founded Rank-MSF Connectivity, Zero-Ghost Proof Extraction, and Pure Init-Only Lean 4 Certificate Emission"
+      },
+      "authors": {
+        "match": "yes",
+        "extracted": [
+          [
+            "Jordan D.",
+            "Endres",
+            "person"
+          ]
+        ],
+        "found": [
+          "Jordan D. Endres"
+        ]
+      },
+      "year": {
+        "match": "yes",
+        "extracted": "2026",
+        "found": "2026"
+      },
+      "journal": {
+        "match": "n/a",
+        "extracted": null,
+        "found": "Zenodo (CERN European Organization for Nuclear Research)"
+      },
+      "pages": {
+        "match": "n/a",
+        "extracted": null,
+        "found": null
+      },
+      "doi": {
+        "match": "yes",
+        "extracted": "10.5281/zenodo.25168014",
+        "found": "10.5281/zenodo.25168014"
+      }
+    },
+    "discrepancies": [],
+    "openalex_id": "W7250840557",
+    "crossref_doi": "10.5281/zenodo.25168014",
+    "arxiv_id": null,
+    "source_urls": [
+      "https://openalex.org/W7250840557"
+    ]
+  }
+]

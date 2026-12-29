@@ -1,0 +1,49 @@
+{
+  "schema": "connectome.conference.prepublish_gate.v1",
+  "ok": true,
+  "passed": true,
+  "verdict": "PASS_PREPUBLISH_READY",
+  "repo_root": "dred-egglog",
+  "require_all": true,
+  "all_three_verified": true,
+  "checks": [
+    {
+      "name": "citation_checker",
+      "supplied": true,
+      "passed": true,
+      "status": "PASS",
+      "detail": "0 unresolved or fabricated references",
+      "metrics": {
+        "path": "artifacts/citation_verification_report.json",
+        "unresolved_or_fabricated_refs": 0
+      }
+    },
+    {
+      "name": "deep_review",
+      "supplied": true,
+      "passed": true,
+      "status": "PASS",
+      "detail": "non-empty review report present with no unresolved blockers",
+      "metrics": {
+        "path": "artifacts/deep_review_report.md",
+        "bytes": 2507,
+        "sha256": "3dc34528f5e38cefd6ada673a779d1a4a30ed55f3113d665759aeb820392b51b"
+      }
+    },
+    {
+      "name": "trust_audit",
+      "supplied": true,
+      "passed": true,
+      "status": "PASS",
+      "detail": "trust-audit receipt passed",
+      "metrics": {
+        "path": "artifacts/rc_trust_boundary_receipt.json",
+        "schema": "connectome.trust_audit.boundary.v1",
+        "verdict": "PASS_BOUNDARY_WITHIN_BUDGET",
+        "beta_audit": 0.0
+      }
+    }
+  ],
+  "gpu_vram_mib": 0,
+  "read_only": true
+}

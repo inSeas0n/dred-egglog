@@ -3,7 +3,6 @@
   "lean_check_level": "KERNEL_PARANOID",
   "paranoid": true,
   "palomar_ready": true,
-  "check_git_hygiene": true,
   "kernels_passed": [
     "con-leche",
     "con-ron",
@@ -17,11 +16,10 @@
     "lean4lean:incompatible_olean_header_v4.37.0",
     "lean4lean:incompatible_olean_header_v4.37.1"
   ],
-  "repos_root": ".",
+  "repos_root": "<repos_root>",
   "site_root": "",
   "include_staging": false,
   "online": false,
-  "duration_ms": 120958,
   "total_repos": 1,
   "failed_repos": 0,
   "repos": [
@@ -32,9 +30,8 @@
       "doi_synced": true,
       "sha256_policy": "full",
       "sha256_verified": true,
-      "sha256_count": 112,
-      "git_hygiene_checked": true,
-      "git_hygiene_clean": true,
+      "sha256_count": 115,
+      "sha256_written": true,
       "lean_lexical_clean": true,
       "lean_total_files": 35,
       "lean_pos_files": 17,
@@ -77,8 +74,7 @@
         "comparator_found_theorems": 49,
         "trust_critical_count": 0,
         "cli_driver_only_count": 0,
-        "readonly_verified": true,
-        "duration_ms": 13398
+        "readonly_verified": true
       },
       "trust_profile": {
         "checking_class": "C3",
