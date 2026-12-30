@@ -71,6 +71,9 @@ def test_incremental_eclear_lean_zero_axioms_and_negative_controls() -> None:
         )
         neg_out = f"{neg_proc.stdout}\n{neg_proc.stderr}"
         assert neg_proc.returncode != 0, f"Negative control {neg_name} unexpectedly passed!\n{neg_out}"
+        assert "proved that the proposition" in neg_out and "is false" in neg_out, (
+            f"Negative control {neg_name} did not fail with kernel refutation:\n{neg_out}"
+        )
 
 
 def test_incremental_eclear_lean_vs_go_64_golden_vectors() -> None:
