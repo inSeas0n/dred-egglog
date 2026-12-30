@@ -2,24 +2,27 @@
 version: "v0.4"
 
 project:
-  name: "dred-egglog v1.4.0 (DRed-CC v2 + Eclear + Decremental Slotted alpha-Symmetry E-Graphs): Zero-Axiom Pure-Init Lean 4.37.0 Formalization"
+  name: "dred-egglog v1.5.0 (DRed-CC v2 + Eclear + Slotted + Online Incremental & Decremental Eclear): Zero-Axiom Pure-Init Lean 4.37.0 Formalization"
   description: >-
     Literally zero-axiom Pure Init-only Lean 4 (v4.37.0, 0 Mathlib, 0 propext, 0 Classical.choice,
     0 Quot.sound, 0 sorryAx, 0 native_decide, 0 Lean.ofReduceBool, 0 grind) formalization of
     Proof-Carrying Decremental Egglog (DRed-CC v2), Optimistic Equality Saturation with DRed
     rollback (lean/OptimisticRollback.lean), Eclear B-hypergraph removable-cycle pruning
-    (arXiv:2612.04180, lean/Spec/EclearSpec.lean, lean/EclearProofs.lean), and v1.4.0
-    Decremental Slotted alpha-Symmetry E-Graphs (arXiv:2609.03998, Tier-1
-    lean/Spec/SlottedDRedSpec.lean, pure-theorem lean/SlottedDRed.lean). Proves 49 flagship
-    Palomar theorems (19 in DecrementalEgglog, 3 in OptimisticRollback, 19 in EclearProofs,
-    and 8 flagship pinned out of 28 zero-axiom theorems in SlottedDRed: finite slot permutation
-    inverse/associativity laws, incremental DRed symmetry edge deletion matching full rebuild,
-    canonical least-orbit invariance under surviving subgroup symmetries, optimistic speculative
-    slot rollback exactness, capture-avoiding alpha-renaming effective-support preservation, and
-    constructive non-vacuity), paired with NonVacuity.lean witnesses, 14 genuine kernel-failing
-    negative controls (lean/neg/), 148 executable golden vectors (20 DRed + 64 Eclear + 64
-    balanced Slotted accept/reject) checked bit-exact against the zero-dependency Go runtime,
-    4/4 isolated TempDir Go BugInjection mutants, and a 15-check Z3 suite (7 UNSAT + 8 SAT).
+    (arXiv:2612.04180, lean/Spec/EclearSpec.lean, lean/EclearProofs.lean), Decremental Slotted
+    alpha-Symmetry E-Graphs (arXiv:2609.03998, Tier-1 lean/Spec/SlottedDRedSpec.lean,
+    lean/SlottedDRed.lean), and v1.5.0 Online Incremental & Decremental (DRed-Safe) Eclear-Fused
+    Extraction (Tier-1 lean/Spec/IncrementalEclearSpec.lean, lean/IncrementalEclearProofs.lean).
+    Proves 63 flagship Palomar theorems (19 in DecrementalEgglog, 3 in OptimisticRollback, 19 in
+    EclearProofs, 8 flagship pinned out of 28 zero-axiom theorems in SlottedDRed, and 14 in
+    IncrementalEclearProofs: Knaster-Tarski dynamic Eclear monotonicity & sandwich exactness,
+    pure-shrink & pruned-only deactivation exactness, irrelevance & self-loop insert invariance,
+    optimal DAG cost preservation, Layer-2 strictly-superior self-loop/domination skip &
+    retraction un-pruning exactness, constructive non-vacuity, and 3 dynamic mutant disproofs),
+    paired with NonVacuity.lean witnesses, 17 genuine kernel-failing negative controls
+    (lean/neg/), 212 executable golden vectors (20 DRed + 64 Eclear + 64 Slotted + 64 Incremental
+    Eclear) checked bit-exact against the zero-dependency Go runtime, 8/8 isolated TempDir Go
+    BugInjection mutants (4 Slotted + 4 Incremental Eclear), and a 15-check Z3 suite (7 UNSAT +
+    8 SAT).
   authors:
     - "Jordan D. Endres"
   responsible_maintainers:
@@ -63,31 +66,33 @@ automation:
       models:
         - "Gemini 4 Neon xHigh"
       framework: "Antigravity"
-      tool_setup: "Pure-Init Lean 4.37.0 Lake build, #guard_msgs zero-axiom pinning (permitted_axioms = []), 14/14 kernel negative controls, 148 differential Go golden vectors, 4/4 isolated TempDir BugInjection mutants, Z3 T1-T7 + 8 CEs, and agy-verify 5-kernel + K6/K7 replay"
+      tool_setup: "Pure-Init Lean 4.37.0 Lake build, #guard_msgs zero-axiom pinning (permitted_axioms = []), 17/17 kernel negative controls, 212 differential Go golden vectors, 8/8 isolated TempDir BugInjection mutants, Z3 T1-T7 + 8 CEs, and agy-verify 5-kernel + K6/K7 replay"
       cost:
         hardware: "CPU-only Lean 4.37.0 verification (0 B GPU)"
   notes: >-
     Research direction, formalization design, and verification gates were directed and reviewed
-    by Jordan D. Endres with AI assistance from Gemini 4 Neon xHigh; all 49 Lean 4.37.0 flagship
+    by Jordan D. Endres with AI assistance from Gemini 4 Neon xHigh; all 63 Lean 4.37.0 flagship
     theorems (19 DecrementalEgglog + 3 OptimisticRollback + 19 EclearProofs + 8 pinned out of 28
-    SlottedDRed, plus NonVacuity.lean witnesses), 14 failing negative controls, 148 Go differential
-    golden vectors, 4/4 isolated TempDir BugInjection mutants, Z3 T1-T7 checks, and independent
-    external kernel replays (leanchecker-paranoid, nanoda_bin, con-leche, con-ron, Palomar
-    Kernel #6 #trusted_closure, and Kernel #7 QED_LEAF) were independently machine-checked.
+    SlottedDRed + 14 IncrementalEclearProofs, plus NonVacuity.lean witnesses), 17 failing negative
+    controls, 212 Go differential golden vectors, 8/8 isolated TempDir BugInjection mutants, Z3
+    T1-T7 checks, and independent external kernel replays (leanchecker-paranoid, nanoda_bin,
+    con-leche, con-ron, Palomar Kernel #6 #trusted_closure, and Kernel #7 QED_LEAF) were
+    independently machine-checked.
     Affiliation Disclaimer: This work is independent research by Jordan D. Endres and is not
     affiliated with, endorsed by, sponsored by, or officially connected to Google LLC, Google
     DeepMind, Alphabet Inc., or Springer Nature / Nature Portfolio.
 
 status:
   scope: >-
-    Covers all 49 zero-axiom flagship theorems (19 in lean/DecrementalEgglog.lean mirrored
+    Covers all 63 zero-axiom flagship theorems (19 in lean/DecrementalEgglog.lean mirrored
     byte-exact in formal/DecrementalEgglog.lean; 3 in lean/OptimisticRollback.lean; 19 in
-    lean/EclearProofs.lean backed by Tier-1 lean/Spec/EclearSpec.lean; and 8 headline pinned
-    out of 28 zero-axiom theorems in lean/SlottedDRed.lean backed by Tier-1
-    lean/Spec/SlottedDRedSpec.lean), restated and #guard_msgs-pinned to zero axioms in
-    lean/Challenge.lean, audited across 161 public declarations in lean/VerifyAxioms.lean,
-    paired with NonVacuity.lean, 148 golden vectors in artifacts/{golden_vectors,eclear_golden_vectors,slotted_golden_vectors}.json,
-    and 14 failing kernel negative controls in lean/neg/.
+    lean/EclearProofs.lean backed by Tier-1 lean/Spec/EclearSpec.lean; 8 headline pinned out of
+    28 zero-axiom theorems in lean/SlottedDRed.lean backed by Tier-1 lean/Spec/SlottedDRedSpec.lean;
+    and 14 in lean/IncrementalEclearProofs.lean backed by Tier-1 lean/Spec/IncrementalEclearSpec.lean),
+    restated and #guard_msgs-pinned to zero axioms in lean/Challenge.lean, audited across 189
+    public declarations in lean/VerifyAxioms.lean, paired with NonVacuity.lean, 212 golden vectors
+    in artifacts/{golden_vectors,eclear_golden_vectors,slotted_golden_vectors,incremental_eclear_golden_vectors}.json,
+    and 17 failing kernel negative controls in lean/neg/.
   sorry_count: 0
   sorry_in_definitions: 0
   axioms: []
@@ -337,6 +342,76 @@ status:
       comparator_config: "comparator.json"
     - declaration: "SlottedDRed.slotted_non_vacuity_witness"
       file: "lean/SlottedDRed.lean"
+      sorry_count: 0
+      axioms: []
+      comparator_config: "comparator.json"
+    - declaration: "IncrementalEclearProofs.eclearPrune_monotone"
+      file: "lean/IncrementalEclearProofs.lean"
+      sorry_count: 0
+      axioms: []
+      comparator_config: "comparator.json"
+    - declaration: "IncrementalEclearProofs.eclear_sandwich_exact"
+      file: "lean/IncrementalEclearProofs.lean"
+      sorry_count: 0
+      axioms: []
+      comparator_config: "comparator.json"
+    - declaration: "IncrementalEclearProofs.eclear_pure_shrink_exact"
+      file: "lean/IncrementalEclearProofs.lean"
+      sorry_count: 0
+      axioms: []
+      comparator_config: "comparator.json"
+    - declaration: "IncrementalEclearProofs.eclear_pruned_only_deact_exact"
+      file: "lean/IncrementalEclearProofs.lean"
+      sorry_count: 0
+      axioms: []
+      comparator_config: "comparator.json"
+    - declaration: "IncrementalEclearProofs.eclear_irrelevant_delta_exact"
+      file: "lean/IncrementalEclearProofs.lean"
+      sorry_count: 0
+      axioms: []
+      comparator_config: "comparator.json"
+    - declaration: "IncrementalEclearProofs.eclear_self_loop_insert_exact"
+      file: "lean/IncrementalEclearProofs.lean"
+      sorry_count: 0
+      axioms: []
+      comparator_config: "comparator.json"
+    - declaration: "IncrementalEclearProofs.eclear_dynamic_sandwich_preserves_optimal_dag_cost"
+      file: "lean/IncrementalEclearProofs.lean"
+      sorry_count: 0
+      axioms: []
+      comparator_config: "comparator.json"
+    - declaration: "IncrementalEclearProofs.extractor_self_loop_skip_sound"
+      file: "lean/IncrementalEclearProofs.lean"
+      sorry_count: 0
+      axioms: []
+      comparator_config: "comparator.json"
+    - declaration: "IncrementalEclearProofs.extractor_dominated_skip_sound"
+      file: "lean/IncrementalEclearProofs.lean"
+      sorry_count: 0
+      axioms: []
+      comparator_config: "comparator.json"
+    - declaration: "IncrementalEclearProofs.extractor_retraction_unprune_exact"
+      file: "lean/IncrementalEclearProofs.lean"
+      sorry_count: 0
+      axioms: []
+      comparator_config: "comparator.json"
+    - declaration: "IncrementalEclearProofs.incremental_eclear_non_vacuity_witness"
+      file: "lean/IncrementalEclearProofs.lean"
+      sorry_count: 0
+      axioms: []
+      comparator_config: "comparator.json"
+    - declaration: "IncrementalEclearProofs.inc_eclear_disproof_mutant_stale_self_loop_after_split"
+      file: "lean/IncrementalEclearProofs.lean"
+      sorry_count: 0
+      axioms: []
+      comparator_config: "comparator.json"
+    - declaration: "IncrementalEclearProofs.inc_eclear_disproof_mutant_missed_revival_after_insert"
+      file: "lean/IncrementalEclearProofs.lean"
+      sorry_count: 0
+      axioms: []
+      comparator_config: "comparator.json"
+    - declaration: "IncrementalEclearProofs.inc_eclear_disproof_mutant_stale_domination_after_delete"
+      file: "lean/IncrementalEclearProofs.lean"
       sorry_count: 0
       axioms: []
       comparator_config: "comparator.json"

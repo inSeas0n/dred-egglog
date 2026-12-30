@@ -1,0 +1,12 @@
+diff --git a/extract.go b/extract.go
+--- a/extract.go
++++ b/extract.go
+@@ -1151,7 +1151,7 @@ func (ext *Extractor) Sync() error {
+ 			if pruning && int(t) < len(ext.pruneFlags) {
+ 				// Class c was invalidated (cost may have risen after DRed retraction):
+ 				// clear domination bit so surviving fallback e-nodes can un-prune!
+-				ext.pruneFlags[t] &^= pruneFlagDominated
++				_ = t
+ 			}
+ 			cost, ok, err := ext.evalTermPruned(t, c, bestC)
+ 			if err != nil {

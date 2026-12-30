@@ -1,0 +1,21 @@
+diff --git a/eclear_incremental.go b/eclear_incremental.go
+--- a/eclear_incremental.go
++++ b/eclear_incremental.go
+@@ -780,7 +780,7 @@ func (m *EclearMaintainer) Sync() error {
+ 			largeActive := hasActiveInClass(sp.large)
+ 			smallActive := hasActiveInClass(sp.small)
+ 			if largeActive && smallActive {
+-				hasLiveSplit = true
++				hasLiveSplit = false
+ 			} else if smallActive && !largeActive {
+ 				renamedClass = true
+ 			}
+@@ -818,7 +818,7 @@ func (m *EclearMaintainer) Sync() error {
+ 					r := findC(i)
+ 					compActive[r]++
+ 					if compActive[r] >= 2 {
+-						hasLiveSplit = true
++						hasLiveSplit = false
+ 						break
+ 					}
+ 				}

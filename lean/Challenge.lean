@@ -1,15 +1,16 @@
 import DredEgglogAll
 
 /-!
-# The Theorems of `dred-egglog` (`DRed-CC`, `DRed-Extract`, `DRed-TMS`, `OptimisticRollback`, `EclearProofs`, `SlottedDRed`), Restated, and Their Axioms (`Challenge.lean`)
+# The Theorems of `dred-egglog` (`DRed-CC`, `DRed-Extract`, `DRed-TMS`, `OptimisticRollback`, `EclearProofs`, `SlottedDRed`, `IncrementalEclearProofs`), Restated, and Their Axioms (`Challenge.lean`)
 
 `lake build` builds this file. Structured after the Palomar minimal-import `Challenge.lean`
 convention (Pure `Init`-only Lean 4.37.0, `0` Mathlib, `0` external libraries):
 - Definitional `example`s verify by `rfl` how core predicates and evaluators unfold into
   primitive Lean `Init` types (`Nat`, `Bool`, `List`, `Option`, `Prop`).
-- All 49 flagship theorems (`T1`, `T2a–e`, `T3a–b`, `T4a–c`, `T6a–d`, `T7a–d`, `OptimisticRollback`,
-  `EclearProofs` B-hypergraph removable-cycle pruning `arXiv:2612.04180`, and `SlottedDRed`
-  decremental slotted α-symmetry e-graphs `arXiv:2609.03998`)
+- All 63 flagship theorems (`T1`, `T2a–e`, `T3a–b`, `T4a–c`, `T6a–d`, `T7a–d`, `OptimisticRollback`,
+  `EclearProofs` B-hypergraph removable-cycle pruning `arXiv:2612.04180`, `SlottedDRed`
+  decremental slotted α-symmetry e-graphs `arXiv:2609.03998`, and `IncrementalEclearProofs`
+  v1.5.0 online incremental & decremental DRed-Eclear + Layer-2 Extractor pruning)
   are restated as anonymous `example`s with full un-abbreviated types.
 - Every `#guard_msgs` block pins the live axiom footprint to literally ZERO axioms
   (`does not depend on any axioms` — zero `propext`, zero `Classical.choice`,
@@ -79,6 +80,14 @@ example (g : Spec.SlottedDRedSpec.SlottedEGraph) (c : Nat) (t : Spec.SlottedDRed
 
 example (t : Spec.SlottedDRedSpec.SlottedTerm) :
     Spec.SlottedDRedSpec.effSupport t = Spec.SlottedDRedSpec.sortUniqueNat (Spec.SlottedDRedSpec.rawFreeSlots t) := rfl
+
+example (root : Nat) (G D : List HyperEdge) :
+    Spec.IncrementalEclearSpec.pureShrinkPrune root G D =
+      eclearPrune root (Spec.IncrementalEclearSpec.removeEdges (eclearPrune root G) D) := rfl
+
+example (best : Nat → Nat) (e : HyperEdge) :
+    Spec.IncrementalEclearSpec.ExtractorCanSkip best e =
+      (e.head ∈ e.children ∨ ∃ c, c ∈ e.children ∧ best e.head ≤ best c) := rfl
 
 /-! ## Theorem T1: Well-Founded Rank Acyclicity (1 Flagship Theorem) -/
 
@@ -475,7 +484,109 @@ example :
 
 end SlottedDRedChallenge
 
-/-! ## Strict Literally Zero-Axiom Pinning (`permitted_axioms = []`, 49/49 Flagship Theorems) -/
+/-! ## Theorem T11: Online Incremental & Decremental DRed-Eclear + Extractor Pruning (v1.5.0, 14 Flagship Theorems) -/
+
+section IncrementalEclearChallenge
+
+example (root : Nat) (G1 G2 : List HyperEdge)
+    (hSub : Spec.IncrementalEclearSpec.EdgesSubset G1 G2) :
+    Spec.IncrementalEclearSpec.EdgesSubset (eclearPrune root G1) (eclearPrune root G2) :=
+  IncrementalEclearProofs.eclearPrune_monotone root G1 G2 hSub
+
+example (root : Nat) (G' C : List HyperEdge)
+    (hLo : Spec.IncrementalEclearSpec.EdgesSubset (eclearPrune root G') C)
+    (hHi : Spec.IncrementalEclearSpec.EdgesSubset C G') :
+    Spec.IncrementalEclearSpec.EdgesEquiv (eclearPrune root C) (eclearPrune root G') :=
+  IncrementalEclearProofs.eclear_sandwich_exact root G' C hLo hHi
+
+example (root : Nat) (G D : List HyperEdge) :
+    Spec.IncrementalEclearSpec.EdgesEquiv
+      (Spec.IncrementalEclearSpec.pureShrinkPrune root G D)
+      (eclearPrune root (Spec.IncrementalEclearSpec.removeEdges G D)) :=
+  IncrementalEclearProofs.eclear_pure_shrink_exact root G D
+
+example (root : Nat) (G D : List HyperEdge)
+    (hDisj : ∀ e, e ∈ eclearPrune root G → e ∉ D) :
+    Spec.IncrementalEclearSpec.EdgesEquiv (eclearPrune root G)
+      (eclearPrune root (Spec.IncrementalEclearSpec.removeEdges G D)) :=
+  IncrementalEclearProofs.eclear_pruned_only_deact_exact root G D hDisj
+
+example (root : Nat) (G G' : List HyperEdge)
+    (hIrr : Spec.IncrementalEclearSpec.IsIrrelevantDelta root G G') :
+    Spec.IncrementalEclearSpec.EdgesEquiv (eclearPrune root G) (eclearPrune root G') :=
+  IncrementalEclearProofs.eclear_irrelevant_delta_exact root G G' hIrr
+
+example (root : Nat) (G : List HyperEdge) (e : HyperEdge)
+    (hLoop : noSelfLoop e = false) :
+    Spec.IncrementalEclearSpec.EdgesEquiv (eclearPrune root (e :: G)) (eclearPrune root G) :=
+  IncrementalEclearProofs.eclear_self_loop_insert_exact root G e hLoop
+
+example (root : Nat) (G' C ext : List HyperEdge) (cost : List HyperEdge → Nat)
+    (hLo : Spec.IncrementalEclearSpec.EdgesSubset (eclearPrune root G') C)
+    (hHi : Spec.IncrementalEclearSpec.EdgesSubset C G') :
+    IsOptimalExtraction (eclearPrune root C) root cost ext ↔
+    IsOptimalExtraction G' root cost ext :=
+  IncrementalEclearProofs.eclear_dynamic_sandwich_preserves_optimal_dag_cost root G' C ext cost hLo hHi
+
+example (costFn : HyperEdge → (Nat → Nat) → Nat)
+    (hSup : Spec.IncrementalEclearSpec.StrictSuperiorCost costFn)
+    (best : Nat → Nat) (e : HyperEdge) (hLoop : e.head ∈ e.children) :
+    best e.head < costFn e best :=
+  IncrementalEclearProofs.extractor_self_loop_skip_sound costFn hSup best e hLoop
+
+example (costFn : HyperEdge → (Nat → Nat) → Nat)
+    (hSup : Spec.IncrementalEclearSpec.StrictSuperiorCost costFn)
+    (best : Nat → Nat) (e : HyperEdge) (c : Nat)
+    (hc : c ∈ e.children) (hDom : best e.head ≤ best c) :
+    best e.head < costFn e best :=
+  IncrementalEclearProofs.extractor_dominated_skip_sound costFn hSup best e c hc hDom
+
+example (G' : List HyperEdge) (costFn : HyperEdge → (Nat → Nat) → Nat)
+    (hSup : Spec.IncrementalEclearSpec.StrictSuperiorCost costFn)
+    (best' : Nat → Nat)
+    (hUnskipped : ∀ e, e ∈ G' → ¬ Spec.IncrementalEclearSpec.ExtractorCanSkip best' e →
+      best' e.head ≤ costFn e best') :
+    Spec.IncrementalEclearSpec.IsCostFixpoint G' costFn best' :=
+  IncrementalEclearProofs.extractor_retraction_unprune_exact G' costFn hSup best' hUnskipped
+
+example :
+    Spec.IncrementalEclearSpec.pureShrinkPrune 0 Spec.IncrementalEclearSpec.dynWitnessBase
+        Spec.IncrementalEclearSpec.dynWitnessDelete =
+      eclearPrune 0 (Spec.IncrementalEclearSpec.removeEdges
+        Spec.IncrementalEclearSpec.dynWitnessBase Spec.IncrementalEclearSpec.dynWitnessDelete) ∧
+    (Spec.IncrementalEclearSpec.pureShrinkPrune 0 Spec.IncrementalEclearSpec.dynWitnessBase
+        Spec.IncrementalEclearSpec.dynWitnessDelete).length <
+      (eclearPrune 0 Spec.IncrementalEclearSpec.dynWitnessBase).length ∧
+    ⟨2, 1, [1], 1⟩ ∉ eclearPrune 0 Spec.IncrementalEclearSpec.splitUnloopPreGraph ∧
+    ⟨2, 2, [1], 1⟩ ∈ eclearPrune 0 Spec.IncrementalEclearSpec.splitUnloopPostGraph ∧
+    Spec.IncrementalEclearSpec.StrictSuperiorCost Spec.IncrementalEclearSpec.astSizeCostFn :=
+  IncrementalEclearProofs.incremental_eclear_non_vacuity_witness
+
+example :
+    ¬ Spec.IncrementalEclearSpec.EdgesEquiv
+        (Spec.IncrementalEclearSpec.mutantStaleSelfLoopAfterSplit 0
+          Spec.IncrementalEclearSpec.splitUnloopPreGraph
+          Spec.IncrementalEclearSpec.splitUnloopPostGraph)
+        (eclearPrune 0 Spec.IncrementalEclearSpec.splitUnloopPostGraph) :=
+  IncrementalEclearProofs.inc_eclear_disproof_mutant_stale_self_loop_after_split
+
+example :
+    ¬ Spec.IncrementalEclearSpec.EdgesEquiv
+        (Spec.IncrementalEclearSpec.mutantMissedRevivalAfterInsert 0
+          Spec.IncrementalEclearSpec.insertRevivalPreGraph
+          Spec.IncrementalEclearSpec.insertRevivalAdded)
+        (eclearPrune 0 (Spec.IncrementalEclearSpec.insertRevivalPreGraph ++
+          Spec.IncrementalEclearSpec.insertRevivalAdded)) :=
+  IncrementalEclearProofs.inc_eclear_disproof_mutant_missed_revival_after_insert
+
+example :
+    ¬ (∃ e, e ∈ Spec.IncrementalEclearSpec.mutantStaleDominationFilter
+        Spec.IncrementalEclearSpec.domPreBest Spec.IncrementalEclearSpec.domPostGraph ∧ e.head = 0) :=
+  IncrementalEclearProofs.inc_eclear_disproof_mutant_stale_domination_after_delete
+
+end IncrementalEclearChallenge
+
+/-! ## Strict Literally Zero-Axiom Pinning (`permitted_axioms = []`, 63/63 Flagship Theorems) -/
 
 /-- info: 'DecrementalEgglog.well_founded_no_ghosts' does not depend on any axioms -/
 #guard_msgs (whitespace := lax) in
@@ -672,5 +783,61 @@ end SlottedDRedChallenge
 /-- info: 'SlottedDRed.slotted_non_vacuity_witness' does not depend on any axioms -/
 #guard_msgs (whitespace := lax) in
 #print axioms SlottedDRed.slotted_non_vacuity_witness
+
+/-- info: 'IncrementalEclearProofs.eclearPrune_monotone' does not depend on any axioms -/
+#guard_msgs (whitespace := lax) in
+#print axioms IncrementalEclearProofs.eclearPrune_monotone
+
+/-- info: 'IncrementalEclearProofs.eclear_sandwich_exact' does not depend on any axioms -/
+#guard_msgs (whitespace := lax) in
+#print axioms IncrementalEclearProofs.eclear_sandwich_exact
+
+/-- info: 'IncrementalEclearProofs.eclear_pure_shrink_exact' does not depend on any axioms -/
+#guard_msgs (whitespace := lax) in
+#print axioms IncrementalEclearProofs.eclear_pure_shrink_exact
+
+/-- info: 'IncrementalEclearProofs.eclear_pruned_only_deact_exact' does not depend on any axioms -/
+#guard_msgs (whitespace := lax) in
+#print axioms IncrementalEclearProofs.eclear_pruned_only_deact_exact
+
+/-- info: 'IncrementalEclearProofs.eclear_irrelevant_delta_exact' does not depend on any axioms -/
+#guard_msgs (whitespace := lax) in
+#print axioms IncrementalEclearProofs.eclear_irrelevant_delta_exact
+
+/-- info: 'IncrementalEclearProofs.eclear_self_loop_insert_exact' does not depend on any axioms -/
+#guard_msgs (whitespace := lax) in
+#print axioms IncrementalEclearProofs.eclear_self_loop_insert_exact
+
+/-- info: 'IncrementalEclearProofs.eclear_dynamic_sandwich_preserves_optimal_dag_cost' does not depend on any axioms -/
+#guard_msgs (whitespace := lax) in
+#print axioms IncrementalEclearProofs.eclear_dynamic_sandwich_preserves_optimal_dag_cost
+
+/-- info: 'IncrementalEclearProofs.extractor_self_loop_skip_sound' does not depend on any axioms -/
+#guard_msgs (whitespace := lax) in
+#print axioms IncrementalEclearProofs.extractor_self_loop_skip_sound
+
+/-- info: 'IncrementalEclearProofs.extractor_dominated_skip_sound' does not depend on any axioms -/
+#guard_msgs (whitespace := lax) in
+#print axioms IncrementalEclearProofs.extractor_dominated_skip_sound
+
+/-- info: 'IncrementalEclearProofs.extractor_retraction_unprune_exact' does not depend on any axioms -/
+#guard_msgs (whitespace := lax) in
+#print axioms IncrementalEclearProofs.extractor_retraction_unprune_exact
+
+/-- info: 'IncrementalEclearProofs.incremental_eclear_non_vacuity_witness' does not depend on any axioms -/
+#guard_msgs (whitespace := lax) in
+#print axioms IncrementalEclearProofs.incremental_eclear_non_vacuity_witness
+
+/-- info: 'IncrementalEclearProofs.inc_eclear_disproof_mutant_stale_self_loop_after_split' does not depend on any axioms -/
+#guard_msgs (whitespace := lax) in
+#print axioms IncrementalEclearProofs.inc_eclear_disproof_mutant_stale_self_loop_after_split
+
+/-- info: 'IncrementalEclearProofs.inc_eclear_disproof_mutant_missed_revival_after_insert' does not depend on any axioms -/
+#guard_msgs (whitespace := lax) in
+#print axioms IncrementalEclearProofs.inc_eclear_disproof_mutant_missed_revival_after_insert
+
+/-- info: 'IncrementalEclearProofs.inc_eclear_disproof_mutant_stale_domination_after_delete' does not depend on any axioms -/
+#guard_msgs (whitespace := lax) in
+#print axioms IncrementalEclearProofs.inc_eclear_disproof_mutant_stale_domination_after_delete
 
 end DecrementalEgglog.Challenge

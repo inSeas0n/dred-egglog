@@ -1,0 +1,12 @@
+diff --git a/eclear_incremental.go b/eclear_incremental.go
+--- a/eclear_incremental.go
++++ b/eclear_incremental.go
+@@ -887,7 +887,7 @@ func (m *EclearMaintainer) Sync() error {
+ 			}
+ 			tk := e.terms[t]
+ 			if tk.Arity == 0 {
+-				return false
++				return true
+ 			}
+ 			for i := uint8(0); i < tk.Arity; i++ {
+ 				ch := tk.Children[i]

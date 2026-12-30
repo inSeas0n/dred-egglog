@@ -1,5 +1,5 @@
 name = "DecrementalEgglog"
-version = "1.4.0"
+version = "1.5.0"
 moreLeanArgs = ["-DwarningAsError=true", "-Dwarn.sorry=true"]
 defaultTargets = [
   "DecrementalEgglog",
@@ -8,6 +8,7 @@ defaultTargets = [
   "Spec",
   "EclearProofs",
   "SlottedDRed",
+  "IncrementalEclearProofs",
   "DredEgglogAll",
   "Challenge",
   "VerifyAxioms"
@@ -24,13 +25,16 @@ name = "NonVacuity"
 
 [[lean_lib]]
 name = "Spec"
-roots = ["Spec.EclearSpec", "Spec.SlottedDRedSpec"]
+roots = ["Spec.EclearSpec", "Spec.SlottedDRedSpec", "Spec.IncrementalEclearSpec"]
 
 [[lean_lib]]
 name = "EclearProofs"
 
 [[lean_lib]]
 name = "SlottedDRed"
+
+[[lean_lib]]
+name = "IncrementalEclearProofs"
 
 [[lean_lib]]
 name = "DredEgglogAll"

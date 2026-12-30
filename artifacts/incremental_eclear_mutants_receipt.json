@@ -1,0 +1,54 @@
+{
+  "schema": "dred-egglog-incremental-eclear-mutants-receipt-v1",
+  "ok": true,
+  "baseline_ok": true,
+  "mutants_total": 4,
+  "mutants_caught": 4,
+  "diffo_tampered_json": {
+    "verdict": "PASS_TAMPERED_REJECTED",
+    "fail_parity_mismatch_token": true
+  },
+  "live_repo_unchanged": true,
+  "mutants": [
+    {
+      "id": "M01",
+      "diff": "mutants/incremental_eclear/m01_skip_split_revival.diff",
+      "witness_token": "WITNESS_INCECLEAR_M01",
+      "git_apply_ok": true,
+      "compile_error": false,
+      "witness_matched": true,
+      "go_exit_code": 1,
+      "verdict": "PASS_BUG_CAUGHT"
+    },
+    {
+      "id": "M02",
+      "diff": "mutants/incremental_eclear/m02_skip_leaf_check_tier3a.diff",
+      "witness_token": "WITNESS_INCECLEAR_M02",
+      "git_apply_ok": true,
+      "compile_error": false,
+      "witness_matched": true,
+      "go_exit_code": 1,
+      "verdict": "PASS_BUG_CAUGHT"
+    },
+    {
+      "id": "M03",
+      "diff": "mutants/incremental_eclear/m03_extractor_stale_self_loop_after_split.diff",
+      "witness_token": "WITNESS_INCECLEAR_M03",
+      "git_apply_ok": true,
+      "compile_error": false,
+      "witness_matched": true,
+      "go_exit_code": 1,
+      "verdict": "PASS_BUG_CAUGHT"
+    },
+    {
+      "id": "M04",
+      "diff": "mutants/incremental_eclear/m04_extractor_stale_domination_after_delete.diff",
+      "witness_token": "WITNESS_INCECLEAR_M04",
+      "git_apply_ok": true,
+      "compile_error": false,
+      "witness_matched": true,
+      "go_exit_code": 1,
+      "verdict": "PASS_BUG_CAUGHT"
+    }
+  ]
+}

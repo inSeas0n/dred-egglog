@@ -1,0 +1,19 @@
+diff --git a/extract.go b/extract.go
+--- a/extract.go
++++ b/extract.go
+@@ -1122,13 +1122,13 @@ func (ext *Extractor) Sync() error {
+ 	if !ext.cfg.DisableCyclePruning {
+ 		for _, v := range ext.dirtyTerms {
+ 			if int(v) < len(ext.pruneFlags) {
+-				ext.pruneFlags[v] = 0
++				ext.pruneFlags[v] &= pruneFlagSelfLoop
+ 			}
+ 			if int(v) < len(e.buckets.parentHead) {
+ 				for idx := e.buckets.parentHead[v]; idx != 0; idx = e.buckets.parentPool[idx].next {
+ 					p := e.buckets.parentPool[idx].parent
+ 					if int(p) < len(ext.pruneFlags) {
+-						ext.pruneFlags[p] = 0
++						ext.pruneFlags[p] &= pruneFlagSelfLoop
+ 					}
+ 				}
+ 			}

@@ -449,8 +449,9 @@ type Engine struct {
 	// Bounded pool for short-lived small set maps churned during splits, merges, and rebuilds.
 	derivSetPool []map[DerivID]struct{}
 
-	// Attached incremental cost extractors (zero overhead when empty).
-	extractors []*Extractor
+	// Attached incremental cost extractors & dynamic Eclear maintainers (zero overhead when empty).
+	extractors        []*Extractor
+	eclearMaintainers []*EclearMaintainer
 
 	// Optimistic equality saturation (speculative epochs backed by DRed decremental deletion).
 	nextSpecEpoch    uint64
@@ -728,6 +729,9 @@ func (e *Engine) resetDerivedState() {
 	e.scratchStamp = 0
 	if len(e.extractors) > 0 {
 		e.notifyExtractorsReset()
+	}
+	if len(e.eclearMaintainers) > 0 {
+		e.notifyEclearReset()
 	}
 }
 
@@ -3391,6 +3395,9 @@ func (e *Engine) killTermInPhase1(
 	if len(e.extractors) > 0 {
 		e.notifyExtractorsTermDeactivate(t)
 	}
+	if len(e.eclearMaintainers) > 0 {
+		e.notifyEclearTermDeactivate(t)
+	}
 	for lat := LatID(0); lat < MaxLattices; lat++ {
 		for idx := e.vertexDerLatHead[t][lat]; idx != 0; {
 			d := &e.derivs[idx-1]
@@ -3417,6 +3424,9 @@ func (e *Engine) handleSplitInPhase1(
 	cSmall := cutRes.smallClass
 	if len(e.extractors) > 0 {
 		e.notifyExtractorsSplit(cLarge, cSmall, cutRes.smallMembers)
+	}
+	if len(e.eclearMaintainers) > 0 {
+		e.notifyEclearSplit(cLarge, cSmall, cutRes.smallMembers)
 	}
 
 	// Record suspended higher-rank crossing edges for Phase 2A rescue!
@@ -3799,6 +3809,9 @@ func (e *Engine) activateTerm(t RawID, rank uint32) {
 	e.liveTermCount++
 	if len(e.extractors) > 0 {
 		e.notifyExtractorsTermActivate(t, cid)
+	}
+	if len(e.eclearMaintainers) > 0 {
+		e.notifyEclearTermActivate(t, cid)
 	}
 
 	if e.hasTermRule {
@@ -4358,6 +4371,9 @@ func (e *Engine) handleMergeInPhase3(res addEdgeResult) {
 	dropC := res.droppedClass
 	if len(e.extractors) > 0 {
 		e.notifyExtractorsMerge(keptC, dropC, res.smallMembers)
+	}
+	if len(e.eclearMaintainers) > 0 {
+		e.notifyEclearMerge(keptC, dropC, res.smallMembers)
 	}
 
 	// Merge latWatchers from dropC -> keptC.

@@ -1,14 +1,14 @@
 /-
-  DecrementalEgglog — Exhaustive `#print axioms` Audit Gate (161/161 Flagship, Helper,
-  NonVacuity, OptimisticRollback, Tier-1 Eclear, Tier-1 SlottedDRed, and Pure Executable
-  Golden-Vector Declarations).
-  Verifies all 49 flagship theorems (19 `DecrementalEgglog` + 3 `OptimisticRollback` +
-  19 `EclearProofs` + 8 pinned out of 28 `SlottedDRed`), all public helper theorems/defs,
-  `NonVacuity` inhabitants, and all three pure executable golden-vector oracles
-  (`GoldenVectors`, `EclearGoldenVectors`, `SlottedGoldenVectors`) depend on
-  LITERALLY ZERO AXIOMS (`permitted_axioms = []`: zero `propext`, zero `Classical.choice`,
-  zero `Quot.sound`, zero `sorryAx`, zero `native_decide`, zero `Lean.ofReduceBool`,
-  zero Mathlib).
+  DecrementalEgglog — Exhaustive `#print axioms` Audit Gate (189/189 Flagship, Helper,
+  NonVacuity, OptimisticRollback, Tier-1 Eclear, Tier-1 SlottedDRed, Tier-1 IncrementalEclear,
+  and Pure Executable Golden-Vector Declarations).
+  Verifies all 63 flagship theorems (19 `DecrementalEgglog` + 3 `OptimisticRollback` +
+  19 `EclearProofs` + 8 pinned out of 28 `SlottedDRed` + 14 `IncrementalEclearProofs`), all
+  public helper theorems/defs, `NonVacuity` inhabitants, and all four pure executable
+  golden-vector oracles (`GoldenVectors`, `EclearGoldenVectors`, `SlottedGoldenVectors`,
+  `IncrementalEclearGoldenVectors`) depend on LITERALLY ZERO AXIOMS (`permitted_axioms = []`:
+  zero `propext`, zero `Classical.choice`, zero `Quot.sound`, zero `sorryAx`, zero
+  `native_decide`, zero `Lean.ofReduceBool`, zero Mathlib).
 -/
 import DecrementalEgglog
 import OptimisticRollback
@@ -17,9 +17,12 @@ import Spec.EclearSpec
 import EclearProofs
 import Spec.SlottedDRedSpec
 import SlottedDRed
+import Spec.IncrementalEclearSpec
+import IncrementalEclearProofs
 import VerifyAxioms.GoldenVectors
 import VerifyAxioms.EclearGoldenVectors
 import VerifyAxioms.SlottedGoldenVectors
+import VerifyAxioms.IncrementalEclearGoldenVectors
 
 -- Section 1: Theorem T1 (Well-Founded Rank Acyclicity)
 #print axioms DecrementalEgglog.well_founded_no_ghosts
@@ -207,3 +210,35 @@ import VerifyAxioms.SlottedGoldenVectors
 #print axioms VerifyAxioms.SlottedGoldenVectors.canonicalVectors
 #print axioms VerifyAxioms.SlottedGoldenVectors.jsonVector
 #print axioms VerifyAxioms.SlottedGoldenVectors.buildSlottedPayload
+
+-- Section 14: Tier-1 Spec.IncrementalEclearSpec & IncrementalEclearProofs (v1.5.0, 14 Zero-Axiom Flagship Theorems)
+#print axioms Spec.IncrementalEclearSpec.natListEq
+#print axioms Spec.IncrementalEclearSpec.edgeEq
+#print axioms Spec.IncrementalEclearSpec.memEdge
+#print axioms Spec.IncrementalEclearSpec.removeEdges
+#print axioms Spec.IncrementalEclearSpec.pureShrinkPrune
+#print axioms Spec.IncrementalEclearSpec.splitRemapHead
+#print axioms Spec.IncrementalEclearSpec.splitGraphHeads
+#print axioms Spec.IncrementalEclearSpec.astSizeCostFn
+#print axioms Spec.IncrementalEclearSpec.mutantStaleSelfLoopAfterSplit
+#print axioms Spec.IncrementalEclearSpec.mutantMissedRevivalAfterInsert
+#print axioms Spec.IncrementalEclearSpec.mutantStaleDominationFilter
+#print axioms IncrementalEclearProofs.eclearPrune_monotone
+#print axioms IncrementalEclearProofs.eclear_sandwich_exact
+#print axioms IncrementalEclearProofs.eclear_pure_shrink_exact
+#print axioms IncrementalEclearProofs.eclear_pruned_only_deact_exact
+#print axioms IncrementalEclearProofs.eclear_irrelevant_delta_exact
+#print axioms IncrementalEclearProofs.eclear_self_loop_insert_exact
+#print axioms IncrementalEclearProofs.eclear_dynamic_sandwich_preserves_optimal_dag_cost
+#print axioms IncrementalEclearProofs.extractor_self_loop_skip_sound
+#print axioms IncrementalEclearProofs.extractor_dominated_skip_sound
+#print axioms IncrementalEclearProofs.extractor_retraction_unprune_exact
+#print axioms IncrementalEclearProofs.incremental_eclear_non_vacuity_witness
+#print axioms IncrementalEclearProofs.inc_eclear_disproof_mutant_stale_self_loop_after_split
+#print axioms IncrementalEclearProofs.inc_eclear_disproof_mutant_missed_revival_after_insert
+#print axioms IncrementalEclearProofs.inc_eclear_disproof_mutant_stale_domination_after_delete
+
+-- Section 15: VerifyAxioms.IncrementalEclearGoldenVectors (Zero-Axiom Executable 64-Vector Dynamic Oracle)
+#print axioms VerifyAxioms.IncrementalEclearGoldenVectors.canonicalDynamicCases
+#print axioms VerifyAxioms.IncrementalEclearGoldenVectors.jsonDynamicCase
+#print axioms VerifyAxioms.IncrementalEclearGoldenVectors.buildIncrementalEclearPayload

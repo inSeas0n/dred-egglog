@@ -115,6 +115,11 @@ type ExtractorConfig struct {
 	// CircuitBreakerFrac triggers a clean full Knuth-Dijkstra rebuild when the fraction of
 	// invalidated live e-classes exceeds this threshold (default 0.35; <0 disables).
 	CircuitBreakerFrac float64
+
+	// DisableCyclePruning opts out of v1.5 retraction-safe online self-loop and domination
+	// pruning inside Extractor (default false = enabled). Useful for A/B benchmarks and
+	// differential parity verification.
+	DisableCyclePruning bool
 }
 
 func normalizeExtractorConfig(cfg ExtractorConfig) ExtractorConfig {
@@ -137,8 +142,15 @@ type ExtractorStats struct {
 	InvalidatedClasses     uint64
 	HeapPops               uint64
 	RelaxedNodes           uint64
+	PrunedSelfLoops        uint64
+	PrunedDominated        uint64
 	LastInvalidatedClasses int
 }
+
+const (
+	pruneFlagSelfLoop  uint8 = 1 << 0
+	pruneFlagDominated uint8 = 1 << 1
+)
 
 // ExtractedNode is one deduplicated, topologically ordered node inside an ExtractedDAG.
 // Every index in Children[0..Arity-1] is strictly less than ID, guaranteeing acyclicity.
@@ -378,8 +390,10 @@ type Extractor struct {
 	supportPool     []supportLink           // index 0 = nil sentinel
 	supportFree     uint32
 
-	// Flat noscan per-RawID reverse owner map (InvalidClass unless t == bestNode[owner]).
+	// Flat noscan per-RawID reverse owner map (InvalidClass unless t == bestNode[owner])
+	// and v1.5 retraction-safe online cycle/domination prune flags.
 	bestNodeOwner []ClassID
+	pruneFlags    []uint8
 
 	// Lazy dirty-delta buffers populated by Engine hooks (zero alloc after warm-up).
 	needFullRebuild bool
@@ -559,6 +573,7 @@ func (ext *Extractor) ensureTermSlots(n int) {
 	}
 	old := len(ext.bestNodeOwner)
 	ext.bestNodeOwner = growSlice(ext.bestNodeOwner, n)
+	ext.pruneFlags = growSlice(ext.pruneFlags, n)
 	ext.dirtyTermMark = growSlice(ext.dirtyTermMark, n)
 	ext.evalMark = growSlice(ext.evalMark, n)
 	for i := old; i < len(ext.bestNodeOwner); i++ {
@@ -701,6 +716,82 @@ func (ext *Extractor) evalTerm(t RawID) (uint64, bool, error) {
 	return ext.evalTermNoStats(t)
 }
 
+// evalTermPruned evaluates active term t belonging to canonical class ownerClass with
+// v1.5 retraction-safe self-loop and domination pruning (strictly-superior short-circuit
+// before invoking CostFunc when upperBound < InfCost).
+func (ext *Extractor) evalTermPruned(t RawID, ownerClass ClassID, upperBound uint64) (uint64, bool, error) {
+	if ext.cfg.DisableCyclePruning {
+		return ext.evalTerm(t)
+	}
+	if int(t) < len(ext.pruneFlags) && (ext.pruneFlags[t]&pruneFlagSelfLoop) != 0 {
+		ext.stats.PrunedSelfLoops++
+		return InfCost, false, nil
+	}
+	e := ext.eng
+	if !e.IsActiveTerm(t) {
+		return InfCost, false, nil
+	}
+	tk := e.terms[t]
+	if tk.Arity == 0 {
+		ext.stats.RelaxedNodes++
+		cost := ext.costFn(tk, nil)
+		if cost == InfCost {
+			return InfCost, false, nil
+		}
+		if upperBound < InfCost && cost > upperBound {
+			ext.pruneFlags[t] |= pruneFlagDominated
+			ext.stats.PrunedDominated++
+			return InfCost, false, nil
+		}
+		return cost, true, nil
+	}
+	var childBuf [MaxTermArity]uint64
+	var maxChild uint64
+	for i := uint8(0); i < tk.Arity; i++ {
+		ch := tk.Children[i]
+		if !e.IsActiveTerm(ch) {
+			return InfCost, false, nil
+		}
+		dc := e.forest.find(ch)
+		if dc == ownerClass {
+			ext.pruneFlags[t] |= pruneFlagSelfLoop
+			ext.stats.PrunedSelfLoops++
+			return InfCost, false, nil
+		}
+		if dc == InvalidClass || int(dc) >= len(ext.bestCost) {
+			return InfCost, false, nil
+		}
+		cc := ext.bestCost[dc]
+		if cc == InfCost {
+			return InfCost, false, nil
+		}
+		if upperBound < InfCost && cc >= upperBound {
+			ext.pruneFlags[t] |= pruneFlagDominated
+			ext.stats.PrunedDominated++
+			return InfCost, false, nil
+		}
+		childBuf[i] = cc
+		if cc > maxChild {
+			maxChild = cc
+		}
+	}
+	ext.stats.RelaxedNodes++
+	cost := ext.costFn(tk, childBuf[:tk.Arity])
+	if cost == InfCost {
+		return InfCost, false, nil
+	}
+	if cost <= maxChild {
+		return InfCost, false, fmt.Errorf("%w: term %d (op=%d arity=%d) produced cost %d <= max child cost %d",
+			ErrNonSuperiorCost, t, tk.Op, tk.Arity, cost, maxChild)
+	}
+	if upperBound < InfCost && cost > upperBound {
+		ext.pruneFlags[t] |= pruneFlagDominated
+		ext.stats.PrunedDominated++
+		return InfCost, false, nil
+	}
+	return cost, true, nil
+}
+
 func (ext *Extractor) evalTermNoStats(t RawID) (uint64, bool, error) {
 	e := ext.eng
 	if !e.IsActiveTerm(t) {
@@ -780,6 +871,8 @@ func (ext *Extractor) isWitnessStillValid(c ClassID, invStamp uint32) bool {
 func (ext *Extractor) relaxParentsOfClass(c ClassID) error {
 	e := ext.eng
 	stamp := ext.nextEvalStamp()
+	cCost := ext.bestCost[c]
+	pruning := !ext.cfg.DisableCyclePruning
 	var evalErr error
 	e.ForEachClassMember(c, func(v RawID) {
 		if evalErr != nil || int(v) >= len(e.buckets.parentHead) {
@@ -791,6 +884,41 @@ func (ext *Extractor) relaxParentsOfClass(c ClassID) error {
 				continue
 			}
 			ext.evalMark[p] = stamp
+			if pruning {
+				if (ext.pruneFlags[p] & pruneFlagSelfLoop) != 0 {
+					ext.stats.PrunedSelfLoops++
+					continue
+				}
+				cp := e.forest.find(p)
+				if cp == InvalidClass {
+					continue
+				}
+				if cp == c {
+					ext.pruneFlags[p] |= pruneFlagSelfLoop
+					ext.stats.PrunedSelfLoops++
+					continue
+				}
+				curBest := ext.bestCost[cp]
+				if curBest <= cCost {
+					ext.pruneFlags[p] |= pruneFlagDominated
+					ext.stats.PrunedDominated++
+					continue
+				}
+				// Child class c just lowered its cost below curBest; clear any prior domination bit.
+				ext.pruneFlags[p] &^= pruneFlagDominated
+				cost, ok, err := ext.evalTermPruned(p, cp, curBest)
+				if err != nil {
+					evalErr = err
+					return
+				}
+				if !ok {
+					continue
+				}
+				if betterCandidate(cost, p, curBest, ext.bestNode[cp]) {
+					ext.heap.push(costHeapEntry{cost: cost, node: p, class: cp})
+				}
+				continue
+			}
 			cost, ok, err := ext.evalTerm(p)
 			if err != nil {
 				evalErr = err
@@ -858,6 +986,7 @@ func (ext *Extractor) rebuildFull() error {
 	}
 	for i := 0; i < len(ext.bestNodeOwner); i++ {
 		ext.bestNodeOwner[i] = InvalidClass
+		ext.pruneFlags[i] = 0
 	}
 	ext.supportPool = ext.supportPool[:1]
 	ext.supportFree = 0
@@ -988,9 +1117,28 @@ func (ext *Extractor) Sync() error {
 	ext.stats.LastInvalidatedClasses = len(ext.invalidQueue)
 	ext.stats.InvalidatedClasses += uint64(len(ext.invalidQueue))
 
+	// Retraction-safe pruneFlag invalidation: clear stale self-loop & domination bits on every
+	// dirty term (splits/merges/activations/deactivations) and its active parents before Phase 2.
+	if !ext.cfg.DisableCyclePruning {
+		for _, v := range ext.dirtyTerms {
+			if int(v) < len(ext.pruneFlags) {
+				ext.pruneFlags[v] = 0
+			}
+			if int(v) < len(e.buckets.parentHead) {
+				for idx := e.buckets.parentHead[v]; idx != 0; idx = e.buckets.parentPool[idx].next {
+					p := e.buckets.parentPool[idx].parent
+					if int(p) < len(ext.pruneFlags) {
+						ext.pruneFlags[p] = 0
+					}
+				}
+			}
+		}
+	}
+
 	// Step C (Phase 2/3): Boundary seeding + monotone Knuth-Dijkstra re-derivation.
 	ext.heap.reset()
 	var seedErr error
+	pruning := !ext.cfg.DisableCyclePruning
 
 	// 1. Scan surviving members of every invalidated / newly live class.
 	for _, c := range ext.invalidQueue {
@@ -1003,7 +1151,12 @@ func (ext *Extractor) Sync() error {
 			if seedErr != nil {
 				return
 			}
-			cost, ok, err := ext.evalTerm(t)
+			if pruning && int(t) < len(ext.pruneFlags) {
+				// Class c was invalidated (cost may have risen after DRed retraction):
+				// clear domination bit so surviving fallback e-nodes can un-prune!
+				ext.pruneFlags[t] &^= pruneFlagDominated
+			}
+			cost, ok, err := ext.evalTermPruned(t, c, bestC)
 			if err != nil {
 				seedErr = err
 				return
@@ -1033,7 +1186,17 @@ func (ext *Extractor) Sync() error {
 		if c == InvalidClass || ext.invalidMark[c] == invStamp {
 			return nil
 		}
-		cost, ok, err := ext.evalTerm(t)
+		if pruning && int(t) < len(ext.pruneFlags) {
+			if (ext.pruneFlags[t] & pruneFlagSelfLoop) != 0 {
+				ext.stats.PrunedSelfLoops++
+				return nil
+			}
+			if (ext.pruneFlags[t] & pruneFlagDominated) != 0 {
+				ext.stats.PrunedDominated++
+				return nil
+			}
+		}
+		cost, ok, err := ext.evalTermPruned(t, c, ext.bestCost[c])
 		if err != nil {
 			return err
 		}
@@ -1553,7 +1716,7 @@ func (ext *Extractor) CheckInvariants() error {
 		}
 	}
 
-	// 3. Exact local optimality check: no active e-node may strictly improve its class.
+	// 3. Exact local optimality check & v1.5 retraction-safe pruneFlags audit.
 	for t := RawID(0); int(t) < len(e.terms); t++ {
 		if !e.IsActiveTerm(t) {
 			continue
@@ -1566,6 +1729,29 @@ func (ext *Extractor) CheckInvariants() error {
 		if ok && betterCandidate(cost, t, ext.bestCost[c], ext.bestNode[c]) {
 			return fmt.Errorf("extractor invariant: active term %d in class %d achieves (%d,%d) < recorded (%d,%d)",
 				t, c, cost, t, ext.bestCost[c], ext.bestNode[c])
+		}
+		if !ext.cfg.DisableCyclePruning && int(t) < len(ext.pruneFlags) {
+			pf := ext.pruneFlags[t]
+			if (pf & pruneFlagSelfLoop) != 0 {
+				tk := e.terms[t]
+				hasLoop := false
+				for i := uint8(0); i < tk.Arity; i++ {
+					ch := tk.Children[i]
+					if e.IsActiveTerm(ch) && e.forest.find(ch) == c {
+						hasLoop = true
+						break
+					}
+				}
+				if !hasLoop {
+					return fmt.Errorf("extractor invariant: stale pruneFlagSelfLoop on active term %d in class %d", t, c)
+				}
+			}
+			if (pf & pruneFlagDominated) != 0 {
+				if ext.bestCost[c] == InfCost || ext.bestNode[c] == t || (ok && betterCandidate(cost, t, ext.bestCost[c], ext.bestNode[c])) {
+					return fmt.Errorf("extractor invariant: stale pruneFlagDominated on active term %d in class %d (cost=%d best=%d)",
+						t, c, cost, ext.bestCost[c])
+				}
+			}
 		}
 	}
 	return nil
