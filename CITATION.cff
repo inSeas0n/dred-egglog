@@ -4,11 +4,17 @@ title: "Proof-Carrying Decremental Egglog (DRed-CC v2): Well-Founded Rank-MSF Co
 type: software
 version: "1.5.0"
 date-released: "2026-12-30"
-doi: "10.5281/zenodo.25168014"
+doi: "10.5281/zenodo.25817809"
 identifiers:
   - type: doi
+    value: "10.5281/zenodo.25817809"
+    description: "Zenodo archival DOI for v1.5.0 release"
+  - type: doi
     value: "10.5281/zenodo.25168014"
-    description: "Zenodo concept DOI representing all versions (latest release; v1.5.0 pre-mint branch)"
+    description: "Zenodo concept DOI representing all versions"
+  - type: doi
+    value: "10.5281/zenodo.25785472"
+    description: "Zenodo archival DOI for prior v1.4.0 release"
   - type: doi
     value: "10.5281/zenodo.25502075"
     description: "Zenodo archival DOI for prior v1.2.0 release"
