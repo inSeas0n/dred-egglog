@@ -1,0 +1,274 @@
+{
+  "go_mutants_isolated": {
+    "baseline_ok": true,
+    "mutants": [
+      {
+        "compile_error": false,
+        "expected_subtest": "trans_broken_middle_endpoint",
+        "go_exit_code": 1,
+        "id": "M01_drop_trans_middle_endpoint",
+        "killed": true,
+        "verdict": "PASS_KILLED"
+      },
+      {
+        "compile_error": false,
+        "expected_subtest": "cong_child_proof_mismatch",
+        "go_exit_code": 1,
+        "id": "M02_skip_cong_child_endpoint",
+        "killed": true,
+        "verdict": "PASS_KILLED"
+      },
+      {
+        "compile_error": false,
+        "expected_subtest": "rule_endpoint_mismatch",
+        "go_exit_code": 1,
+        "id": "M03_ignore_rule_endpoints",
+        "killed": true,
+        "verdict": "PASS_KILLED"
+      }
+    ],
+    "mutants_killed": 3,
+    "mutants_total": 3,
+    "ok": true
+  },
+  "go_python_diff_100k": {
+    "all_14_fail_codes_covered": true,
+    "cases_total": 100000,
+    "divergences": 0,
+    "fail_code_counts": {
+      "bad_kind": 3846,
+      "bad_rule_id": 3846,
+      "bad_step_ref": 3846,
+      "bad_term_id": 2793,
+      "cong_arity": 3846,
+      "cong_child_mismatch": 4900,
+      "cong_op_mismatch": 3846,
+      "empty_steps": 3847,
+      "ok": 50000,
+      "refl_mismatch": 3846,
+      "rule_mismatch": 3846,
+      "symm_mismatch": 3846,
+      "target_mismatch": 3846,
+      "trans_mismatch": 3846
+    },
+    "first_divergence": null,
+    "invalid_cases": 50000,
+    "ok": true,
+    "seed": 20270102,
+    "valid_cases": 50000
+  },
+  "lean_loc_compression": {
+    "compact_loc": 56,
+    "compression_ratio": 12.5714,
+    "isa_rules": 34,
+    "isa_steps": 134,
+    "isa_terms": 178,
+    "min_required_ratio": 10.0,
+    "ok": true,
+    "unfolded_loc": 704
+  },
+  "live_repo_unchanged": true,
+  "ok": true,
+  "pcab_level": 2,
+  "pcab_level_label": "compiled_isa_verified",
+  "schema": "dred.egglog.v16.machcert.audit.v1",
+  "z3_soundness_audit": {
+    "ok": true,
+    "sat_count": 8,
+    "sat_obligations": [
+      {
+        "kind": "SAT",
+        "name": "s01_broken_trans_middle_unsound",
+        "py_witness_ok": true,
+        "z3": "sat"
+      },
+      {
+        "kind": "SAT",
+        "name": "s02_missing_cong_child_unsound",
+        "py_witness_ok": true,
+        "z3": "sat"
+      },
+      {
+        "kind": "SAT",
+        "name": "s03_rule_endpoint_mismatch_unsound",
+        "py_witness_ok": true,
+        "z3": "sat"
+      },
+      {
+        "kind": "SAT",
+        "name": "s04_wrong_rotate_amount_blake2s",
+        "py_witness_ok": true,
+        "z3": "sat"
+      },
+      {
+        "kind": "SAT",
+        "name": "s05_ebpf_arith_vs_logical_shift_diverges",
+        "py_witness_ok": true,
+        "z3": "sat"
+      },
+      {
+        "kind": "SAT",
+        "name": "s06_ct_select_swapped_args_diverges",
+        "py_witness_ok": true,
+        "z3": "sat"
+      },
+      {
+        "kind": "SAT",
+        "name": "s07_add_not_self_canceling",
+        "py_witness_ok": true,
+        "z3": "sat"
+      },
+      {
+        "kind": "SAT",
+        "name": "s08_ct_eq_distinct_zero",
+        "py_witness_ok": true,
+        "z3": "sat"
+      }
+    ],
+    "timeout_ms": 4000,
+    "unsat_count": 20,
+    "unsat_obligations": [
+      {
+        "kind": "UNSAT",
+        "name": "u01_xor_zero_right",
+        "non_vacuous": true,
+        "py_3way_ok": true,
+        "z3": "unsat"
+      },
+      {
+        "kind": "UNSAT",
+        "name": "u02_and_allones_right",
+        "non_vacuous": true,
+        "py_3way_ok": true,
+        "z3": "unsat"
+      },
+      {
+        "kind": "UNSAT",
+        "name": "u03_add_zero_right",
+        "non_vacuous": true,
+        "py_3way_ok": true,
+        "z3": "unsat"
+      },
+      {
+        "kind": "UNSAT",
+        "name": "u04_xor_self_cancel",
+        "non_vacuous": true,
+        "py_3way_ok": true,
+        "z3": "unsat"
+      },
+      {
+        "kind": "UNSAT",
+        "name": "u05_redundant_and_mask",
+        "non_vacuous": true,
+        "py_3way_ok": true,
+        "z3": "unsat"
+      },
+      {
+        "kind": "UNSAT",
+        "name": "u06_shift_or_to_rotr_16",
+        "non_vacuous": true,
+        "py_3way_ok": true,
+        "z3": "unsat"
+      },
+      {
+        "kind": "UNSAT",
+        "name": "u07_shift_or_to_rotr_12",
+        "non_vacuous": true,
+        "py_3way_ok": true,
+        "z3": "unsat"
+      },
+      {
+        "kind": "UNSAT",
+        "name": "u08_shift_or_to_rotr_19",
+        "non_vacuous": true,
+        "py_3way_ok": true,
+        "z3": "unsat"
+      },
+      {
+        "kind": "UNSAT",
+        "name": "u09_ct_select_mask_zero",
+        "non_vacuous": true,
+        "py_3way_ok": true,
+        "z3": "unsat"
+      },
+      {
+        "kind": "UNSAT",
+        "name": "u10_ct_select_mask_allones",
+        "non_vacuous": true,
+        "py_3way_ok": true,
+        "z3": "unsat"
+      },
+      {
+        "kind": "UNSAT",
+        "name": "u11_add_assoc_zero_blake2s",
+        "non_vacuous": true,
+        "py_3way_ok": true,
+        "z3": "unsat"
+      },
+      {
+        "kind": "UNSAT",
+        "name": "u12_ebpf_alu32_double_mask_clamp",
+        "non_vacuous": true,
+        "py_3way_ok": true,
+        "z3": "unsat"
+      },
+      {
+        "kind": "UNSAT",
+        "name": "u13_siphash_double_xor_cancel_rotr",
+        "non_vacuous": true,
+        "py_3way_ok": true,
+        "z3": "unsat"
+      },
+      {
+        "kind": "UNSAT",
+        "name": "u14_ct_eq_self_allones",
+        "non_vacuous": true,
+        "py_3way_ok": true,
+        "z3": "unsat"
+      },
+      {
+        "kind": "UNSAT",
+        "name": "u15_cert_refl_symm_sound",
+        "non_vacuous": true,
+        "py_3way_ok": true,
+        "z3": "unsat"
+      },
+      {
+        "kind": "UNSAT",
+        "name": "u16_cert_trans_sound",
+        "non_vacuous": true,
+        "py_3way_ok": true,
+        "z3": "unsat"
+      },
+      {
+        "kind": "UNSAT",
+        "name": "u17_cert_cong_unary_sound",
+        "non_vacuous": true,
+        "py_3way_ok": true,
+        "z3": "unsat"
+      },
+      {
+        "kind": "UNSAT",
+        "name": "u18_cert_cong_binary_sound",
+        "non_vacuous": true,
+        "py_3way_ok": true,
+        "z3": "unsat"
+      },
+      {
+        "kind": "UNSAT",
+        "name": "u19_cert_cong_arity4_sound",
+        "non_vacuous": true,
+        "py_3way_ok": true,
+        "z3": "unsat"
+      },
+      {
+        "kind": "UNSAT",
+        "name": "u20_cert_acyclic_step_order_no_2cycle",
+        "non_vacuous": true,
+        "py_3way_ok": true,
+        "z3": "unsat"
+      }
+    ],
+    "z3_version": "5.5.0"
+  }
+}

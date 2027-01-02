@@ -546,4 +546,87 @@ func TestCLI_CompiledBinarySubprocessE2E(t *testing.T) {
 	if err := json.Unmarshal(stepsOut.Bytes(), &stepsResp); err != nil || stepsResp.OK || !strings.Contains(stepsResp.Error, "max_steps") {
 		t.Fatalf("unexpected subprocess max_steps error response: err=%v raw=%q", err, stepsOut.String())
 	}
+
+	// 4. Compiled binary `diff-check` and `verify-machcert` batch JSONL subcommands.
+	benchCert := egglog.BuildBenchmarkISACert()
+	validJSON, err := egglog.EmitCanonicalJSON(benchCert)
+	if err != nil {
+		t.Fatalf("EmitCanonicalJSON failed: %v", err)
+	}
+	tampered := benchCert
+	tampered.TargetRHS = benchCert.TargetLHS // target mismatch
+	tamperedPayload, err := egglog.CanonicalCertPayloadBytes(tampered)
+	if err != nil {
+		t.Fatalf("CanonicalCertPayloadBytes failed: %v", err)
+	}
+	batchInput := append(append([]byte(nil), validJSON...), tamperedPayload...)
+	batchInput = append(batchInput, '\n')
+
+	for _, subcmd := range []string{"diff-check", "verify-machcert"} {
+		mcCmd := exec.Command(binPath, subcmd)
+		mcCmd.Stdin = bytes.NewReader(batchInput)
+		var mcOut, mcErr bytes.Buffer
+		mcCmd.Stdout = &mcOut
+		mcCmd.Stderr = &mcErr
+		if err := mcCmd.Run(); err != nil {
+			t.Fatalf("subprocess %s failed: %v\nstdout=%s\nstderr=%s", subcmd, err, mcOut.String(), mcErr.String())
+		}
+		lines := strings.Split(strings.TrimSpace(mcOut.String()), "\n")
+		if len(lines) != 2 {
+			t.Fatalf("subprocess %s expected 2 JSONL lines, got %d: %q", subcmd, len(lines), mcOut.String())
+		}
+		type batchResp struct {
+			OK           bool   `json:"ok"`
+			FailCode     string `json:"fail_code"`
+			FailCodeID   int    `json:"fail_code_id"`
+			PCABL2Digest string `json:"pcab_l2_digest"`
+		}
+		var r0, r1 batchResp
+		if err := json.Unmarshal([]byte(lines[0]), &r0); err != nil {
+			t.Fatalf("invalid batch line 0: %v", err)
+		}
+		if err := json.Unmarshal([]byte(lines[1]), &r1); err != nil {
+			t.Fatalf("invalid batch line 1: %v", err)
+		}
+		if !r0.OK || r0.FailCode != "ok" || r0.FailCodeID != 0 || r0.PCABL2Digest != benchCert.PCABL2Digest {
+			t.Fatalf("subprocess %s line 0 mismatch: %+v vs digest %q", subcmd, r0, benchCert.PCABL2Digest)
+		}
+		if r1.OK || r1.FailCode != "target_mismatch" || r1.FailCodeID != int(egglog.CertErrTargetMismatch) || len(r1.PCABL2Digest) != 64 {
+			t.Fatalf("subprocess %s line 1 mismatch: %+v", subcmd, r1)
+		}
+	}
+}
+
+func TestCLI_MachCertModeAndBatchVerifier(t *testing.T) {
+	cert := egglog.BuildBenchmarkISACert()
+	reqBytes, err := json.Marshal(map[string]any{
+		"mode":     "verify-machcert",
+		"machcert": cert,
+	})
+	if err != nil {
+		t.Fatalf("marshal failed: %v", err)
+	}
+	rc, resp, _ := runCLIForTest(t, context.Background(), reqBytes)
+	if rc != 0 || !resp.OK || resp.FailCode != "ok" || resp.PCABL2Digest != cert.PCABL2Digest {
+		t.Fatalf("single verify-machcert failed: rc=%d resp=%+v", rc, resp)
+	}
+
+	// Tampered PCAB Level-2 digest must be rejected fail-closed.
+	badDigestCert := cert
+	badDigestCert.PCABL2Digest = strings.Repeat("0", 64)
+	badReq, _ := json.Marshal(map[string]any{
+		"mode":     "verify-machcert",
+		"machcert": badDigestCert,
+	})
+	rcBad, respBad, _ := runCLIForTest(t, context.Background(), badReq)
+	if rcBad == 0 || respBad.OK || !strings.Contains(respBad.Error, "pcab_l2_digest") {
+		t.Fatalf("expected pcab_l2_digest mismatch rejection, got rc=%d resp=%+v", rcBad, respBad)
+	}
+
+	// Batch malformed JSONL line fails closed with non-zero exit code.
+	var batchOut bytes.Buffer
+	rcMal := runMachCertBatchCLI(strings.NewReader("{bad json\n"), &batchOut)
+	if rcMal == 0 || !strings.Contains(batchOut.String(), `"malformed_json"`) {
+		t.Fatalf("expected malformed_json rejection, got rc=%d out=%q", rcMal, batchOut.String())
+	}
 }

@@ -4,6 +4,7 @@
 package main
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"crypto/sha256"
@@ -15,6 +16,7 @@ import (
 	"io"
 	"os"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -57,9 +59,10 @@ type Request struct {
 	Facts          []FactSpec        `json:"facts,omitempty"`
 	Rules          []RuleSpec        `json:"rules,omitempty"`
 	Retracts       []uint32          `json:"retracts,omitempty"`
-	Target         string            `json:"target,omitempty"`   // target term ID for mode="extract"
-	TargetA        string            `json:"target_a,omitempty"` // left target term ID for mode="explain"
-	TargetB        string            `json:"target_b,omitempty"` // right target term ID for mode="explain"
+	Target         string             `json:"target,omitempty"`   // target term ID for mode="extract"
+	TargetA        string             `json:"target_a,omitempty"` // left target term ID for mode="explain"
+	TargetB        string             `json:"target_b,omitempty"` // right target term ID for mode="explain"
+	MachCert       *egglog.MachCertV1 `json:"machcert,omitempty"` // certificate payload for mode="verify-machcert"
 }
 
 // TermSpec declares one interned constant (arity 0) or composite application (arity 1..4).
@@ -123,11 +126,83 @@ type Response struct {
 	ExtractedCost uint64 `json:"extracted_cost,omitempty"`
 	ProofNodes    int    `json:"proof_nodes,omitempty"`
 	AxiomCount    int    `json:"axiom_count,omitempty"`
+	FailCode      string `json:"fail_code,omitempty"`
+	PCABL2Digest  string `json:"pcab_l2_digest,omitempty"`
 	Error         string `json:"error,omitempty"`
 }
 
 func main() {
+	if len(os.Args) > 1 {
+		switch os.Args[1] {
+		case "verify-machcert", "diff-check":
+			os.Exit(runMachCertBatchCLI(os.Stdin, os.Stdout))
+		}
+	}
 	os.Exit(runCLI(context.Background(), os.Stdin, os.Stdout))
+}
+
+// runMachCertBatchCLI streams newline-delimited MachCertV1 JSON objects on stdin
+// and writes one compact JSONL verification record per line to stdout:
+// {"ok":bool,"fail_code":string,"fail_code_id":int,"pcab_l2_digest":string}
+func runMachCertBatchCLI(in io.Reader, out io.Writer) int {
+	br := bufio.NewReaderSize(in, 256*1024)
+	bw := bufio.NewWriterSize(out, 256*1024)
+	defer bw.Flush()
+
+	hadErr := false
+	var lineOut []byte
+	for {
+		rawLine, readErr := br.ReadBytes('\n')
+		if readErr != nil && !errors.Is(readErr, io.EOF) {
+			hadErr = true
+			break
+		}
+		trimmed := bytes.TrimSpace(rawLine)
+		if len(trimmed) > 0 {
+			var cert egglog.MachCertV1
+			if err := json.Unmarshal(trimmed, &cert); err != nil {
+				hadErr = true
+				_, _ = bw.WriteString("{\"ok\":false,\"fail_code\":\"malformed_json\",\"fail_code_id\":255,\"pcab_l2_digest\":\"\"}\n")
+			} else {
+				ok, code := egglog.VerifyCertStack(cert.Terms, cert.Rules, cert.Steps, cert.TargetLHS, cert.TargetRHS)
+				payloadBytes, pErr := egglog.CanonicalCertPayloadBytes(cert)
+				digestHex := ""
+				if pErr == nil {
+					digestHex = egglog.ComputePCABLevel2DigestHex(payloadBytes)
+				} else {
+					hadErr = true
+				}
+				lineOut = lineOut[:0]
+				lineOut = append(lineOut, `{"ok":`...)
+				if ok {
+					lineOut = append(lineOut, "true"...)
+				} else {
+					lineOut = append(lineOut, "false"...)
+				}
+				lineOut = append(lineOut, `,"fail_code":"`...)
+				lineOut = append(lineOut, code.String()...)
+				lineOut = append(lineOut, `","fail_code_id":`...)
+				lineOut = strconv.AppendUint(lineOut, uint64(code), 10)
+				lineOut = append(lineOut, `,"pcab_l2_digest":"`...)
+				lineOut = append(lineOut, digestHex...)
+				lineOut = append(lineOut, "\"}\n"...)
+				if _, wErr := bw.Write(lineOut); wErr != nil {
+					hadErr = true
+					break
+				}
+			}
+		}
+		if errors.Is(readErr, io.EOF) {
+			break
+		}
+	}
+	if err := bw.Flush(); err != nil {
+		return 1
+	}
+	if hadErr {
+		return 1
+	}
+	return 0
 }
 
 func writeJSON(w io.Writer, resp Response) error {
@@ -276,14 +351,48 @@ func resolveMode(req Request) (string, error) {
 			return "", errors.New("explain mode requires non-empty target_a and target_b")
 		}
 		return mode, nil
+	case "verify-machcert":
+		if req.MachCert == nil {
+			return "", errors.New("verify-machcert mode requires non-empty machcert object")
+		}
+		return mode, nil
 	default:
-		return "", fmt.Errorf("unsupported mode %q (want \"extract\" or \"explain\")", mode)
+		return "", fmt.Errorf("unsupported mode %q (want \"extract\", \"explain\", or \"verify-machcert\")", mode)
 	}
 }
 
 func executeRequest(ctx context.Context, req Request, pureInit437 bool) (Response, error) {
 	if err := ctx.Err(); err != nil {
 		return Response{}, err
+	}
+
+	mode, err := resolveMode(req)
+	if err != nil {
+		return Response{}, err
+	}
+
+	if mode == "verify-machcert" {
+		mc := *req.MachCert
+		ok, code := egglog.VerifyCertStack(mc.Terms, mc.Rules, mc.Steps, mc.TargetLHS, mc.TargetRHS)
+		payloadBytes, pErr := egglog.CanonicalCertPayloadBytes(mc)
+		if pErr != nil {
+			return Response{}, fmt.Errorf("canonical payload encoding failed: %w", pErr)
+		}
+		digest := egglog.ComputePCABLevel2DigestHex(payloadBytes)
+		if mc.PCABL2Digest != "" && mc.PCABL2Digest != digest {
+			return Response{}, fmt.Errorf("pcab_l2_digest mismatch: got %q, computed %q", mc.PCABL2Digest, digest)
+		}
+		if !ok {
+			return Response{}, fmt.Errorf("machcert verification failed: %s", code.String())
+		}
+		return Response{
+			OK:           true,
+			TermCount:    len(mc.Terms),
+			ProofNodes:   len(mc.Steps),
+			PureInit437:  pureInit437,
+			FailCode:     code.String(),
+			PCABL2Digest: digest,
+		}, nil
 	}
 
 	maxSteps := defaultMaxSteps
@@ -307,11 +416,6 @@ func executeRequest(ctx context.Context, req Request, pureInit437 bool) (Respons
 	totalOps := len(req.Terms) + len(req.Unions) + len(req.Facts) + len(req.Retracts) + len(req.Rules)
 	if totalOps > maxSteps {
 		return Response{}, fmt.Errorf("request operation count %d exceeds max_steps %d", totalOps, maxSteps)
-	}
-
-	mode, err := resolveMode(req)
-	if err != nil {
-		return Response{}, err
 	}
 
 	opIDs := make(map[string]egglog.OpID)
